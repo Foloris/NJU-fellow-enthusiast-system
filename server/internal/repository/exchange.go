@@ -46,6 +46,9 @@ func (r *Repository) Exchanges(ctx context.Context, viewer int64, f model.Filter
 	if f.Mine {
 		conditions = append(conditions, "p.author_id=?")
 		args = append(args, viewer)
+	} else if f.AuthorID > 0 {
+		conditions = append(conditions, "p.author_id=?", "p.status='published'", "u.status='active'")
+		args = append(args, f.AuthorID)
 	} else {
 		conditions = append(conditions, "p.status='published'", "u.status='active'")
 	}

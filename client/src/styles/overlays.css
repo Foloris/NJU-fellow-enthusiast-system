@@ -69,7 +69,7 @@
 }
 
 .toast-success svg {
-  color: var(--green);
+  color: var(--primary);
 }
 
 .toast-error svg {

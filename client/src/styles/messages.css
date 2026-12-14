@@ -8,6 +8,7 @@
 }
 
 .conversation-list {
+  overflow-x: hidden;
   overflow-y: auto;
   border-right: 1px solid var(--line);
   background: #fff;
@@ -16,7 +17,7 @@
 .conversation-head {
   padding: 19px;
   border-bottom: 1px solid var(--line);
-  color: var(--green);
+  color: var(--primary);
 }
 
 .conversation-head div {
@@ -41,13 +42,14 @@
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  width: 100%;
+  width: calc(100% - 20px);
   padding: 15px 17px;
   border: 0;
   border-bottom: 1px solid rgba(222, 221, 211, 0.7);
   background: transparent;
   text-align: left;
   cursor: pointer;
+  box-sizing: border-box;
 }
 
 .conversation-item:hover,
@@ -62,13 +64,14 @@
   left: 0;
   width: 3px;
   border-radius: 0;
-  background: var(--green);
+  background: var(--primary);
   content: "";
 }
 
 .conversation-copy {
   min-width: 0;
   flex: 1;
+  padding-right: 30px;
 }
 
 .conversation-copy > div {
@@ -117,6 +120,8 @@
 
 .chat-panel {
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .chat-header {
@@ -141,7 +146,7 @@
 
 .online-dot {
   gap: 5px;
-  color: var(--green);
+  color: var(--primary);
   font-size: 10px;
 }
 
@@ -161,7 +166,8 @@
 }
 
 .chat-body {
-  flex: 1;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   padding: 23px;
   background:
@@ -174,8 +180,8 @@
   margin: 0 auto 25px;
   padding: 9px 13px;
   border-radius: 0;
-  background: var(--green-pale);
-  color: var(--green);
+  background: var(--primary-pale);
+  color: var(--primary);
 }
 
 .chat-intro p {
@@ -186,9 +192,14 @@
 
 .message-row {
   display: flex;
-  align-items: flex-end;
-  gap: 7px;
+  align-items: flex-start;
+  gap: 8px;
   margin-bottom: 15px;
+}
+
+/* 头像与气泡顶边对齐，而不是跟着时间行沉到底部 */
+.message-row > .avatar {
+  margin-top: 3px;
 }
 
 .message-row.mine {
@@ -211,7 +222,7 @@
 
 .mine .message-bubble {
   border-radius: 0;
-  background: var(--green);
+  background: var(--primary);
   color: white;
 }
 
@@ -260,11 +271,412 @@
   height: 42px;
   border: 0;
   border-radius: var(--radius-round);
-  background: var(--green);
+  background: var(--primary);
   color: white;
   cursor: pointer;
 }
 
 .chat-composer button:disabled {
   opacity: 0.4;
+}
+
+/* ===== 私信页视觉统一：圆角气泡 + 纸感底色，与全站编辑部风格一致 ===== */
+.chat-shell {
+  border: 1px solid rgba(71, 48, 54, 0.08);
+  border-radius: var(--radius);
+  background: #fff;
+  box-shadow: var(--shadow-small);
+}
+
+.conversation-list {
+  border-right-color: rgba(71, 48, 54, 0.08);
+  background: #fcfaf9;
+}
+
+.conversation-head {
+  padding: 18px 20px;
+  border-bottom: 1px solid rgba(71, 48, 54, 0.08);
+}
+
+/* atlas.css 会把会话头涂成米色，这里统一回白色以匹配对话区 */
+.app-main .chat-shell .conversation-head {
+  background: #fff;
+}
+
+.conversation-head div strong {
+  font-size: 18px;
+  letter-spacing: 0.02em;
+}
+
+.conversation-item {
+  margin: 5px 10px;
+  padding: 12px;
+  border: 0;
+  border-radius: 12px;
+  transition: background-color 0.16s ease;
+}
+
+.conversation-item:hover {
+  background: #f7f1f8;
+}
+
+.conversation-item.active {
+  background: #f3e8f5;
+}
+
+.conversation-item.active::before {
+  display: none;
+}
+
+.conversation-item:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.conversation-copy p {
+  font-size: 12px;
+}
+
+.conversation-copy small {
+  font-size: 10px;
+}
+
+.unread-badge {
+  border-radius: var(--radius-pill);
+  background: var(--warm);
+}
+
+.chat-panel {
+  background: linear-gradient(180deg, #fdfbfa 0%, #faf7fb 100%);
+}
+
+.chat-header {
+  min-height: 72px;
+  padding: 12px 22px;
+  border-bottom: 1px solid rgba(71, 48, 54, 0.08);
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(8px);
+}
+
+.chat-header .avatar {
+  box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(107, 50, 119, 0.14);
+}
+
+.chat-header strong {
+  font-size: 15px;
+}
+
+.chat-body {
+  padding: 26px 24px 18px;
+  background: transparent;
+}
+
+.chat-intro {
+  max-width: 520px;
+  padding: 10px 16px;
+  border: 1px solid rgba(107, 50, 119, 0.12);
+  border-radius: var(--radius-pill);
+  background: #f7f1f8;
+}
+
+.chat-intro p {
+  font-size: 11px;
+}
+
+.message-row {
+  margin-bottom: 18px;
+}
+
+.message-bubble-wrap {
+  max-width: min(70%, 560px);
+}
+
+.message-bubble {
+  padding: 11px 15px;
+  border: 1px solid rgba(71, 48, 54, 0.07);
+  border-radius: 18px 18px 18px 6px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(71, 48, 54, 0.05);
+  font-size: 13.5px;
+  line-height: 1.72;
+}
+
+.mine .message-bubble {
+  border: 0;
+  border-radius: 18px 18px 6px 18px;
+  background: linear-gradient(135deg, #6b3277 0%, #53265f 100%);
+  color: #fff;
+  box-shadow: 0 8px 18px rgba(107, 50, 119, 0.22);
+}
+
+.message-time {
+  padding: 0 3px;
+  opacity: 0.85;
+}
+
+.message-time button {
+  border-radius: 4px;
+}
+
+.message-time button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.chat-composer {
+  gap: 10px;
+  padding: 12px 16px 14px;
+  border-top: 1px solid rgba(71, 48, 54, 0.08);
+  background: rgba(255, 255, 255, 0.94);
+}
+
+.chat-composer textarea {
+  min-height: 42px;
+  padding: 10px 16px;
+  border: 1px solid rgba(71, 48, 54, 0.12);
+  border-radius: 20px;
+  background: #fff;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.chat-composer textarea:focus {
+  border-color: var(--primary);
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(107, 50, 119, 0.12);
+}
+
+.chat-composer button {
+  width: 40px;
+  height: 40px;
+  box-shadow: 0 6px 14px rgba(107, 50, 119, 0.25);
+}
+
+.chat-composer button:focus-visible {
+  outline: 2px solid var(--primary-dark);
+  outline-offset: 3px;
+}
+
+/* ===== 图片 / 语音消息 ===== */
+.message-bubble p {
+  margin: 0;
+}
+
+.message-bubble.media-bubble,
+.mine .message-bubble.media-bubble {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.bubble-image {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  box-shadow: 0 2px 8px rgba(71, 48, 54, 0.12);
+  cursor: zoom-in;
+  line-height: 0;
+}
+
+.bubble-image img {
+  display: block;
+  width: auto;
+  max-width: 260px;
+  max-height: 260px;
+  height: auto;
+  border-radius: 16px;
+  object-fit: cover;
+}
+
+.bubble-image:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.bubble-audio {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 172px;
+  padding: 9px 13px;
+  border: 1px solid rgba(71, 48, 54, 0.08);
+  border-radius: 18px;
+  background: #fff;
+}
+
+.mine .bubble-audio {
+  border: 0;
+  background: linear-gradient(135deg, #6b3277 0%, #53265f 100%);
+  box-shadow: 0 8px 18px rgba(107, 50, 119, 0.22);
+}
+
+.audio-toggle {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-round);
+  background: var(--primary-pale);
+  color: var(--primary);
+  cursor: pointer;
+}
+
+.mine .audio-toggle {
+  background: rgba(255, 255, 255, 0.24);
+  color: #fff;
+}
+
+.audio-track {
+  position: relative;
+  flex: 1;
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: rgba(71, 48, 54, 0.14);
+}
+
+.mine .audio-track {
+  background: rgba(255, 255, 255, 0.32);
+}
+
+.audio-progress {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--primary);
+  transition: width 0.15s linear;
+}
+
+.mine .audio-progress {
+  background: #fff;
+}
+
+.audio-duration {
+  flex: none;
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mine .audio-duration {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+/* ===== 输入区工具按钮与录音条 ===== */
+.chat-composer textarea {
+  width: auto;
+  min-width: 0;
+  flex: 1;
+}
+
+.chat-composer .composer-tool {
+  width: 38px;
+  height: 38px;
+  background: transparent;
+  color: var(--primary);
+  box-shadow: none;
+}
+
+.chat-composer .composer-tool:hover:not(:disabled) {
+  background: var(--primary-pale);
+}
+
+.chat-composer .composer-tool:disabled {
+  opacity: 0.45;
+}
+
+.chat-composer .composer-send {
+  width: 40px;
+  height: 40px;
+  background: var(--primary);
+  color: #fff;
+}
+
+.recording-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border-top: 1px solid rgba(71, 48, 54, 0.08);
+  background: #fdf6f6;
+}
+
+.recording-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-round);
+  background: var(--warm);
+  animation: recording-pulse 1s ease-in-out infinite;
+}
+
+@keyframes recording-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(0.78);
+  }
+}
+
+.recording-time {
+  color: var(--warm-dark, #bd3246);
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.recording-hint {
+  flex: 1;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.recording-cancel {
+  padding: 6px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.recording-cancel:hover {
+  color: var(--warm);
+}
+
+.recording-send {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--primary);
+  color: #fff;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.recording-send:hover {
+  background: var(--primary-dark);
+}
+
+.chat-preview-image {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  margin: 0 auto;
+  border-radius: var(--radius-small);
 }

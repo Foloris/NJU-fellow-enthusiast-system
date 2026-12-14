@@ -30,3 +30,46 @@ func (s *Service) Reports(ctx context.Context, status string) ([]model.Report, e
 	}
 	return s.Repo.Reports(ctx, status)
 }
+
+func (s *Service) NotificationSummary(ctx context.Context, user model.User) (model.NotificationSummary, error) {
+	return s.Repo.NotificationSummary(ctx, user.ID)
+}
+
+func (s *Service) PublicProfile(ctx context.Context, viewer model.User, targetID int64) (model.PublicProfile, error) {
+	target, err := s.Repo.UserByID(ctx, targetID)
+	if err != nil {
+		return model.PublicProfile{}, missing(err, "用户不存在")
+	}
+	if target.Status == "banned" {
+		return model.PublicProfile{}, fail(404, "该用户主页暂不可见")
+	}
+	exchanges, mates, err := s.Repo.UserCounts(ctx, targetID)
+	if err != nil {
+		return model.PublicProfile{}, err
+	}
+	postsPage, err := s.Repo.Exchanges(ctx, viewer.ID, model.Filter{AuthorID: targetID, Page: 1, PageSize: 24})
+	if err != nil {
+		return model.PublicProfile{}, err
+	}
+	matesPage, err := s.Repo.Mates(ctx, viewer.ID, model.Filter{AuthorID: targetID, Page: 1, PageSize: 24})
+	if err != nil {
+		return model.PublicProfile{}, err
+	}
+	for i := range matesPage.Items {
+		protectContact(&matesPage.Items[i], viewer)
+	}
+	return model.PublicProfile{
+		User: model.Author{
+			ID:       target.ID,
+			Username: target.Username,
+			Nickname: target.Nickname,
+			Avatar:   target.Avatar,
+		},
+		Bio:           target.Bio,
+		CreatedAt:     target.CreatedAt,
+		ExchangeCount: exchanges,
+		MateCount:     mates,
+		Posts:         postsPage.Items,
+		Mates:         matesPage.Items,
+	}, nil
+}

@@ -13,18 +13,20 @@ import (
 
 var ErrProcessed = errors.New("record already processed")
 
-const mateSelect = `SELECT p.id,p.author_id,p.title,p.tags,p.details,p.image_url,p.location,p.contact,p.duration,p.notes,p.status,p.created_at,p.updated_at,
+const mateSelect = `SELECT p.id,p.author_id,p.title,p.tags,p.details,p.image_url,p.location,p.campus,p.capacity,p.contact,p.duration,p.deadline,p.notes,p.team_notice,p.status,p.closed_at,p.created_at,p.updated_at,
  (SELECT COUNT(*) FROM applications a WHERE a.mate_post_id=p.id),
+ (SELECT COUNT(*) FROM applications a WHERE a.mate_post_id=p.id AND a.status='accepted'),
  (SELECT a.status FROM applications a WHERE a.mate_post_id=p.id AND a.applicant_id=?),
  u.id,u.username,u.nickname,u.avatar FROM mate_posts p JOIN users u ON u.id=p.author_id `
 
 func scanMate(row scanner) (model.Mate, error) {
 	var p model.Mate
 	var tags string
-	var image, location, notes, status, avatar sql.NullString
+	var image, location, campus, notes, teamNotice, status, avatar sql.NullString
+	var deadline, closedAt sql.NullTime
 	var created, updated time.Time
 	var contact string
-	err := row.Scan(&p.ID, &p.AuthorID, &p.Title, &tags, &p.Details, &image, &location, &contact, &p.Duration, &notes, &p.Status, &created, &updated, &p.ApplicationCount, &status, &p.Author.ID, &p.Author.Username, &p.Author.Nickname, &avatar)
+	err := row.Scan(&p.ID, &p.AuthorID, &p.Title, &tags, &p.Details, &image, &location, &campus, &p.Capacity, &contact, &p.Duration, &deadline, &notes, &teamNotice, &p.Status, &closedAt, &created, &updated, &p.ApplicationCount, &p.AcceptedCount, &status, &p.Author.ID, &p.Author.Username, &p.Author.Nickname, &avatar)
 	if err != nil {
 		return p, err
 	}
@@ -36,12 +38,18 @@ func scanMate(row scanner) (model.Mate, error) {
 	}
 	p.ImageURL = optionalString(image)
 	p.Location = optionalString(location)
+	p.Campus = optionalString(campus)
+	p.Deadline = optionalTime(deadline)
 	p.Notes = optionalString(notes)
+	p.TeamNotice = optionalString(teamNotice)
+	p.ClosedAt = optionalTime(closedAt)
 	p.MyApplicationStatus = optionalString(status)
 	p.Author.Avatar = optionalString(avatar)
 	p.Contact = &contact
 	p.CreatedAt = timestamp(created)
 	p.UpdatedAt = timestamp(updated)
+	expired := deadline.Valid && time.Now().UTC().After(deadline.Time.UTC())
+	p.IsClosed = closedAt.Valid || p.AcceptedCount >= p.Capacity || expired
 	return p, nil
 }
 
@@ -51,8 +59,28 @@ func (r *Repository) Mates(ctx context.Context, viewer int64, f model.Filter) (m
 	if f.Mine {
 		conditions = append(conditions, "p.author_id=?")
 		args = append(args, viewer)
+	} else if f.AuthorID > 0 {
+		conditions = append(conditions, "p.author_id=?", "p.status='published'", "u.status='active'")
+		args = append(args, f.AuthorID)
 	} else {
 		conditions = append(conditions, "p.status='published'", "u.status='active'")
+	}
+	if f.Campus != "" {
+		conditions = append(conditions, "p.campus=?")
+		args = append(args, f.Campus)
+	}
+	if f.OpenOnly {
+		conditions = append(conditions,
+			"p.closed_at IS NULL",
+			"(p.deadline IS NULL OR p.deadline > UTC_TIMESTAMP(3))",
+			"(SELECT COUNT(*) FROM applications a WHERE a.mate_post_id=p.id AND a.status='accepted') < p.capacity",
+		)
+	}
+	switch f.TimeRange {
+	case "today":
+		conditions = append(conditions, "p.created_at >= UTC_TIMESTAMP(3) - INTERVAL 1 DAY")
+	case "week":
+		conditions = append(conditions, "p.created_at >= UTC_TIMESTAMP(3) - INTERVAL 7 DAY")
 	}
 	if f.Query != "" {
 		conditions = append(conditions, "(p.title LIKE ? OR p.details LIKE ? OR CAST(p.tags AS CHAR) LIKE ? OR p.location LIKE ?)")
@@ -91,12 +119,29 @@ func (r *Repository) Mates(ctx context.Context, viewer int64, f model.Filter) (m
 func (r *Repository) Mate(ctx context.Context, id, viewer int64) (model.Mate, error) {
 	return scanMate(r.db.QueryRowContext(ctx, mateSelect+" WHERE p.id=?", viewer, id))
 }
+func parseDeadline(raw *string) *time.Time {
+	if raw == nil || strings.TrimSpace(*raw) == "" {
+		return nil
+	}
+	s := strings.TrimSpace(*raw)
+	if t, err := time.Parse(time.RFC3339, s); err == nil {
+		u := t.UTC()
+		return &u
+	}
+	if t, err := time.ParseInLocation("2006-01-02T15:04", s, time.Local); err == nil {
+		u := t.UTC()
+		return &u
+	}
+	return nil
+}
+
 func (r *Repository) CreateMate(ctx context.Context, author int64, in model.MateInput) (int64, error) {
 	tags, err := json.Marshal(in.Tags)
 	if err != nil {
 		return 0, err
 	}
-	result, err := r.db.ExecContext(ctx, `INSERT INTO mate_posts(author_id,title,tags,details,image_url,location,contact,duration,notes) VALUES (?,?,?,?,?,?,?,?,?)`, author, in.Title, string(tags), in.Details, in.ImageURL, in.Location, in.Contact, in.Duration, in.Notes)
+	deadline := parseDeadline(in.Deadline)
+	result, err := r.db.ExecContext(ctx, `INSERT INTO mate_posts(author_id,title,tags,details,image_url,location,campus,capacity,contact,duration,deadline,notes,team_notice) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`, author, in.Title, string(tags), in.Details, in.ImageURL, in.Location, in.Campus, in.Capacity, in.Contact, in.Duration, deadline, in.Notes, in.TeamNotice)
 	if err != nil {
 		return 0, err
 	}
@@ -107,8 +152,29 @@ func (r *Repository) UpdateMate(ctx context.Context, id int64, in model.MateInpu
 	if err != nil {
 		return err
 	}
-	_, err = r.db.ExecContext(ctx, `UPDATE mate_posts SET title=?,tags=?,details=?,image_url=?,location=?,contact=?,duration=?,notes=?,updated_at=CURRENT_TIMESTAMP(3) WHERE id=?`, in.Title, string(tags), in.Details, in.ImageURL, in.Location, in.Contact, in.Duration, in.Notes, id)
+	deadline := parseDeadline(in.Deadline)
+	_, err = r.db.ExecContext(ctx, `UPDATE mate_posts SET title=?,tags=?,details=?,image_url=?,location=?,campus=?,capacity=?,contact=?,duration=?,deadline=?,notes=?,team_notice=?,updated_at=CURRENT_TIMESTAMP(3) WHERE id=?`, in.Title, string(tags), in.Details, in.ImageURL, in.Location, in.Campus, in.Capacity, in.Contact, in.Duration, deadline, in.Notes, in.TeamNotice, id)
 	return err
+}
+func (r *Repository) SetMateClosed(ctx context.Context, id int64, closed bool) error {
+	if closed {
+		_, err := r.db.ExecContext(ctx, "UPDATE mate_posts SET closed_at=CURRENT_TIMESTAMP(3) WHERE id=?", id)
+		return err
+	}
+	_, err := r.db.ExecContext(ctx, "UPDATE mate_posts SET closed_at=NULL WHERE id=?", id)
+	return err
+}
+func (r *Repository) UpdateMateNotice(ctx context.Context, id int64, notice *string) error {
+	_, err := r.db.ExecContext(ctx, "UPDATE mate_posts SET team_notice=?,updated_at=CURRENT_TIMESTAMP(3) WHERE id=?", notice, id)
+	return err
+}
+func (r *Repository) WithdrawApplication(ctx context.Context, id, applicant int64) (bool, error) {
+	res, err := r.db.ExecContext(ctx, "DELETE FROM applications WHERE id=? AND applicant_id=? AND status='pending'", id, applicant)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
 }
 func (r *Repository) DeleteMate(ctx context.Context, id int64) error {
 	_, err := r.db.ExecContext(ctx, "DELETE FROM mate_posts WHERE id=?", id)
@@ -182,6 +248,8 @@ func (r *Repository) MyApplications(ctx context.Context, user int64, received bo
 	return items, rows.Err()
 }
 
+var ErrFull = errors.New("mate post is full")
+
 func (r *Repository) RespondApplication(ctx context.Context, a model.Application, accept bool) (conversation *int64, err error) {
 	err = r.transaction(ctx, func(tx *sql.Tx) error {
 		var status string
@@ -190,6 +258,15 @@ func (r *Repository) RespondApplication(ctx context.Context, a model.Application
 		}
 		if status != "pending" {
 			return ErrProcessed
+		}
+		if accept {
+			var capacity, accepted int
+			if err := tx.QueryRowContext(ctx, "SELECT capacity, (SELECT COUNT(*) FROM applications WHERE mate_post_id=? AND status='accepted') FROM mate_posts WHERE id=? FOR UPDATE", a.MateID, a.MateID).Scan(&capacity, &accepted); err != nil {
+				return err
+			}
+			if accepted >= capacity {
+				return ErrFull
+			}
 		}
 		next := "rejected"
 		if accept {

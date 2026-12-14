@@ -152,7 +152,7 @@ onMounted(load);
 
 <template>
   <div class="detail-page page-shell">
-    <LoadingBlock v-if="loading" />
+    <LoadingBlock v-if="loading" variant="detail" text="正在加载分享内容…" />
     <template v-else-if="post">
       <button class="back-link ui-inline" @click="router.back()"><ArrowLeft :size="17" /> 返回</button>
       <article class="exchange-article ui-panel">
@@ -163,13 +163,13 @@ onMounted(load);
             <span v-if="post.status === 'removed'" class="status-pill removed ui-inline">已下架</span>
           </div>
           <h1>{{ post.title }}</h1>
-          <div class="article-author ui-row">
+          <RouterLink :to="`/users/${post.author.id}`" class="article-author author-link ui-row">
             <Avatar :user="post.author" :size="44" />
             <div>
               <strong>{{ post.author.nickname }}</strong>
               <small>@{{ post.author.username }}</small>
             </div>
-          </div>
+          </RouterLink>
         </header>
 
         <img v-if="post.imageUrl" class="article-cover" :src="post.imageUrl" :alt="post.title" />

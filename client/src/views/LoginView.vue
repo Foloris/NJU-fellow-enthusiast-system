@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { ArrowRight } from "lucide-vue-next";
+import { ArrowRight, RefreshCw } from "lucide-vue-next";
+import { AUTH_MASCOTS, AUTH_SCENES } from "@/data/authScenes";
 import { auth } from "@/stores/auth";
 import { notify } from "@/stores/toast";
 import type { RegistrationConfig } from "@/types";
@@ -9,6 +10,24 @@ import type { RegistrationConfig } from "@/types";
 const route = useRoute();
 const router = useRouter();
 const tab = ref(route.query.tab === "register" ? "register" : "login");
+const sceneIndex = ref(Math.floor(Math.random() * AUTH_SCENES.length));
+const mascotSrc = AUTH_MASCOTS[Math.floor(Math.random() * AUTH_MASCOTS.length)];
+const currentScene = computed(() => AUTH_SCENES[sceneIndex.value]);
+const scrimClass = computed(() =>
+  currentScene.value.scrim ? `scrim-${currentScene.value.scrim}` : "",
+);
+const preloadedScenes = new Set<string>();
+function preloadScene(index: number) {
+  const src = AUTH_SCENES[index % AUTH_SCENES.length]?.image;
+  if (!src || preloadedScenes.has(src)) return;
+  preloadedScenes.add(src);
+  const img = new Image();
+  img.src = src;
+}
+function nextScene() {
+  sceneIndex.value = (sceneIndex.value + 1) % AUTH_SCENES.length;
+  preloadScene(sceneIndex.value + 1);
+}
 const submitting = ref(false);
 const confirmPasswordInput = ref<HTMLInputElement | null>(null);
 const registrationConfig = ref<RegistrationConfig | null>(null);
@@ -73,6 +92,7 @@ async function sendCode() {
 }
 
 onMounted(() => {
+  preloadScene(sceneIndex.value + 1);
   void loadRegistrationConfig();
   clockTimer = setInterval(syncClock, 1000);
   document.addEventListener("visibilitychange", syncClock);
@@ -130,18 +150,56 @@ async function submit() {
 
 <template>
   <div class="auth-page">
-    <section class="auth-story ui-row">
-      <div class="auth-story-inner">
-        <h1>喵呜——？</h1>
-        <img class="auth-mascot" src="/images/mascots/watermelon.png" alt="校园吉祥物红袍猫" />
+    <section class="auth-story">
+      <Transition name="auth-scene-fade">
+        <img
+          :key="currentScene.image"
+          class="auth-scene-bg"
+          :src="currentScene.image"
+          :alt="currentScene.location"
+          decoding="async"
+        />
+      </Transition>
+      <div class="auth-scene-scrim" :class="scrimClass" aria-hidden="true" />
+
+      <div class="auth-scene-top">
+        <span class="auth-scene-brand">搭个伴 · NJU</span>
+        <button type="button" class="auth-scene-switch" @click="nextScene" aria-label="换一幅景">
+          <RefreshCw :size="13" /> 换一幅景
+        </button>
+      </div>
+
+      <div class="auth-glass-card">
+        <img class="auth-mascot-peek" :src="mascotSrc" alt="校园吉祥物红袍猫" />
+        <h1>{{ currentScene.quote }}</h1>
+        <p class="auth-glass-sub">{{ currentScene.subtitle }}</p>
+        <div class="auth-glass-tags">
+          <span v-for="item in currentScene.tags" :key="item">· {{ item }}</span>
+        </div>
       </div>
     </section>
 
     <section class="auth-form-wrap ui-center">
       <div class="auth-card">
-        <div class="segmented-tabs auth-tabs">
-          <button :class="{ active: tab === 'login' }" @click="switchTab('login')">登录</button>
-          <button :class="{ active: tab === 'register' }" @click="switchTab('register')">注册</button>
+        <div class="auth-tabs" role="tablist" aria-label="登录或注册">
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="tab === 'login'"
+            :class="{ active: tab === 'login' }"
+            @click="switchTab('login')"
+          >
+            登录
+          </button>
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="tab === 'register'"
+            :class="{ active: tab === 'register' }"
+            @click="switchTab('register')"
+          >
+            注册
+          </button>
         </div>
         <h2>{{ title }}</h2>
         <p class="muted">

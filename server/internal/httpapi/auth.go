@@ -89,6 +89,26 @@ func (a *API) routes() {
 		writeJSON(w, 200, userResponse{User: &updated})
 		return nil
 	})
+	a.handle("GET /api/users/{id}/profile", "", func(w http.ResponseWriter, r *http.Request, user model.User) error {
+		id, err := pathID(r)
+		if err != nil {
+			return err
+		}
+		profile, err := a.service.PublicProfile(r.Context(), user, id)
+		if err != nil {
+			return err
+		}
+		writeJSON(w, 200, profile)
+		return nil
+	})
+	a.handle("GET /api/notifications/summary", "user", func(w http.ResponseWriter, r *http.Request, user model.User) error {
+		summary, err := a.service.NotificationSummary(r.Context(), user)
+		if err != nil {
+			return err
+		}
+		writeJSON(w, 200, summary)
+		return nil
+	})
 	a.handle("GET /api/users/{id}", "", func(w http.ResponseWriter, r *http.Request, _ model.User) error {
 		id, err := pathID(r)
 		if err != nil {
@@ -109,6 +129,7 @@ func (a *API) routes() {
 		return nil
 	})
 	a.handle("POST /api/uploads", "user", a.upload)
+	a.handle("POST /api/uploads/audio", "user", a.uploadAudio)
 	a.exchangeRoutes()
 	a.mateRoutes()
 	a.messageRoutes()

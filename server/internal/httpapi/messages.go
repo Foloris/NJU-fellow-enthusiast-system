@@ -34,13 +34,11 @@ func (a *API) messageRoutes() {
 		if err != nil {
 			return err
 		}
-		in, err := decode[struct {
-			Content string `json:"content"`
-		}](w, r)
+		in, err := decode[model.MessageInput](w, r)
 		if err != nil {
 			return err
 		}
-		message, err := a.service.SendMessage(r.Context(), user, id, in.Content)
+		message, err := a.service.SendMessage(r.Context(), user, id, in)
 		if err != nil {
 			return err
 		}

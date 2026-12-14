@@ -1,37 +1,58 @@
 <script setup lang="ts">
-import { Home, MessageCircle, UserRound, Users } from "lucide-vue-next";
-import { computed } from "vue";
+import { Compass, Home, LogIn, MessageCircle, UserRound, Users } from "lucide-vue-next";
+import { computed, watch } from "vue";
 import { useRoute } from "vue-router";
 import AppHeader from "@/components/AppHeader.vue";
 import AppFooter from "@/components/AppFooter.vue";
 import ToastHost from "@/components/ToastHost.vue";
 import { auth } from "@/stores/auth";
+import { notifications, refreshNotifications } from "@/stores/notifications";
 
 const route = useRoute();
 const chapter = computed(() =>
   /-(new|edit)$/.test(String(route.name)) ? "editor" : route.path.split("/")[1] || "home",
+);
+
+watch(
+  () => [auth.state.user?.id, route.fullPath],
+  () => {
+    void refreshNotifications();
+  },
+  { immediate: true },
 );
 </script>
 
 <template>
   <AppHeader />
   <main class="app-main" :data-chapter="chapter">
-    <RouterView />
+    <RouterView v-slot="{ Component }">
+      <Transition name="chapter" mode="out-in">
+        <component :is="Component" :key="route.path" />
+      </Transition>
+    </RouterView>
   </main>
   <AppFooter />
 
-  <nav v-if="auth.state.user" class="bottom-nav">
+  <nav class="bottom-nav" aria-label="快捷导航">
     <RouterLink to="/">
       <Home :size="20" /><span>发现</span>
+    </RouterLink>
+    <RouterLink to="/exchange">
+      <Compass :size="20" /><span>交流</span>
     </RouterLink>
     <RouterLink to="/mates">
       <Users :size="20" /><span>找搭子</span>
     </RouterLink>
-    <RouterLink to="/messages">
-      <MessageCircle :size="20" /><span>私信</span>
+    <RouterLink v-if="auth.state.user" to="/messages">
+      <MessageCircle :size="20" />
+      <span>私信<em v-if="notifications.unreadMessages > 0" class="nav-badge">{{ notifications.unreadMessages }}</em></span>
     </RouterLink>
-    <RouterLink to="/profile">
-      <UserRound :size="20" /><span>我的</span>
+    <RouterLink v-if="auth.state.user" to="/profile">
+      <UserRound :size="20" />
+      <span>我的<em v-if="notifications.pendingApplications > 0" class="nav-badge">{{ notifications.pendingApplications }}</em></span>
+    </RouterLink>
+    <RouterLink v-else to="/login">
+      <LogIn :size="20" /><span>登录</span>
     </RouterLink>
   </nav>
   <ToastHost />

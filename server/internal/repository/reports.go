@@ -11,20 +11,22 @@ import (
 
 // Snapshot is deliberately independent of public DTOs: evidence survives removal of its target.
 type ReportTarget struct {
-	ID             int64  `json:"id"`
-	Title          string `json:"title,omitempty"`
-	Content        string `json:"content,omitempty"`
-	Details        string `json:"details,omitempty"`
-	Nickname       string `json:"nickname,omitempty"`
-	Username       string `json:"username,omitempty"`
-	Bio            string `json:"bio,omitempty"`
-	Status         string `json:"status,omitempty"`
-	AuthorID       int64  `json:"author_id,omitempty"`
-	AuthorNickname string `json:"author_nickname,omitempty"`
-	SenderID       int64  `json:"sender_id,omitempty"`
-	ConversationID int64  `json:"conversation_id,omitempty"`
-	UserAID        int64  `json:"user_a_id,omitempty"`
-	UserBID        int64  `json:"user_b_id,omitempty"`
+	ID             int64   `json:"id"`
+	Title          string  `json:"title,omitempty"`
+	Content        string  `json:"content,omitempty"`
+	MsgType        string  `json:"msg_type,omitempty"`
+	MediaURL       *string `json:"media_url,omitempty"`
+	Details        string  `json:"details,omitempty"`
+	Nickname       string  `json:"nickname,omitempty"`
+	Username       string  `json:"username,omitempty"`
+	Bio            string  `json:"bio,omitempty"`
+	Status         string  `json:"status,omitempty"`
+	AuthorID       int64   `json:"author_id,omitempty"`
+	AuthorNickname string  `json:"author_nickname,omitempty"`
+	SenderID       int64   `json:"sender_id,omitempty"`
+	ConversationID int64   `json:"conversation_id,omitempty"`
+	UserAID        int64   `json:"user_a_id,omitempty"`
+	UserBID        int64   `json:"user_b_id,omitempty"`
 }
 
 func (r *Repository) ReportTarget(ctx context.Context, kind string, id int64) (ReportTarget, error) {
@@ -39,7 +41,9 @@ func (r *Repository) ReportTarget(ctx context.Context, kind string, id int64) (R
 		err = r.db.QueryRowContext(ctx, "SELECT id,username,nickname,bio,status FROM users WHERE id=?", id).Scan(&t.ID, &t.Username, &t.Nickname, &t.Bio, &t.Status)
 		t.AuthorID = t.ID
 	case "message":
-		err = r.db.QueryRowContext(ctx, `SELECT m.id,m.content,m.sender_id,m.conversation_id,c.user_a_id,c.user_b_id,u.nickname FROM messages m JOIN conversations c ON c.id=m.conversation_id JOIN users u ON u.id=m.sender_id WHERE m.id=?`, id).Scan(&t.ID, &t.Content, &t.SenderID, &t.ConversationID, &t.UserAID, &t.UserBID, &t.AuthorNickname)
+		var mediaURL sql.NullString
+		err = r.db.QueryRowContext(ctx, `SELECT m.id,m.msg_type,m.content,m.media_url,m.sender_id,m.conversation_id,c.user_a_id,c.user_b_id,u.nickname FROM messages m JOIN conversations c ON c.id=m.conversation_id JOIN users u ON u.id=m.sender_id WHERE m.id=?`, id).Scan(&t.ID, &t.MsgType, &t.Content, &mediaURL, &t.SenderID, &t.ConversationID, &t.UserAID, &t.UserBID, &t.AuthorNickname)
+		t.MediaURL = optionalString(mediaURL)
 		t.AuthorID = t.SenderID
 	default:
 		err = sql.ErrNoRows
@@ -108,7 +112,7 @@ func (r *Repository) Reports(ctx context.Context, status string) ([]model.Report
 }
 
 func (r *Repository) messageContext(ctx context.Context, id int64) ([]model.MessageContext, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT m.id,m.content,m.created_at,m.sender_id,u.nickname FROM messages m JOIN users u ON u.id=m.sender_id WHERE m.conversation_id=(SELECT conversation_id FROM messages WHERE id=?) AND m.id>=? AND m.id<=? ORDER BY m.id`, id, max(1, id-2), id+2)
+	rows, err := r.db.QueryContext(ctx, `SELECT m.id,CASE m.msg_type WHEN 'image' THEN '[图片]' WHEN 'audio' THEN '[语音]' ELSE m.content END,m.created_at,m.sender_id,u.nickname FROM messages m JOIN users u ON u.id=m.sender_id WHERE m.conversation_id=(SELECT conversation_id FROM messages WHERE id=?) AND m.id>=? AND m.id<=? ORDER BY m.id`, id, max(1, id-2), id+2)
 	if err != nil {
 		return nil, err
 	}

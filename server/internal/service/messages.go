@@ -29,16 +29,44 @@ func (s *Service) Messages(ctx context.Context, user model.User, id, before int6
 	items, err := s.Repo.Messages(ctx, id, before, limit)
 	return MessagesResult{Items: items, HasMore: len(items) == limit}, err
 }
-func (s *Service) SendMessage(ctx context.Context, user model.User, id int64, content string) (model.Message, error) {
+func (s *Service) SendMessage(ctx context.Context, user model.User, id int64, in model.MessageInput) (model.Message, error) {
 	c, err := s.Repo.Conversation(ctx, id, user.ID)
 	if err != nil {
 		return model.Message{}, missing(err, "会话不存在")
 	}
-	content = strings.TrimSpace(content)
-	if !length(content, 1, 2000) {
-		return model.Message{}, fail(400, "消息内容应为1—2000个字符")
+	in.Type = strings.TrimSpace(in.Type)
+	if in.Type == "" {
+		in.Type = "text"
 	}
-	message, err := s.Repo.CreateMessage(ctx, id, user.ID, content)
+	in.Content = strings.TrimSpace(in.Content)
+	switch in.Type {
+	case "text":
+		if !length(in.Content, 1, 2000) {
+			return model.Message{}, fail(400, "消息内容应为1—2000个字符")
+		}
+		in.MediaURL, in.MediaDuration = nil, nil
+	case "image":
+		if !validMediaURL(in.MediaURL) {
+			return model.Message{}, fail(400, "图片地址不正确，请重新上传")
+		}
+		if !length(in.Content, 0, 2000) {
+			return model.Message{}, fail(400, "图片说明不能超过2000个字符")
+		}
+		in.MediaDuration = nil
+	case "audio":
+		if !validMediaURL(in.MediaURL) {
+			return model.Message{}, fail(400, "语音地址不正确，请重新录制")
+		}
+		if in.MediaDuration == nil || *in.MediaDuration < 1 || *in.MediaDuration > 120 {
+			return model.Message{}, fail(400, "语音时长应在1—120秒之间")
+		}
+		if !length(in.Content, 0, 2000) {
+			return model.Message{}, fail(400, "语音说明不能超过2000个字符")
+		}
+	default:
+		return model.Message{}, fail(400, "不支持的消息类型")
+	}
+	message, err := s.Repo.CreateMessage(ctx, id, user.ID, in)
 	if err != nil {
 		return message, err
 	}
@@ -46,6 +74,18 @@ func (s *Service) SendMessage(ctx context.Context, user model.User, id int64, co
 		s.Events.Publish([]int64{c.UserAID, c.UserBID}, Event{Type: "message", ConversationID: id, Message: &message})
 	}
 	return message, nil
+}
+
+func validMediaURL(url *string) bool {
+	if url == nil {
+		return false
+	}
+	value := strings.TrimSpace(*url)
+	if !strings.HasPrefix(value, "/uploads/") || strings.Contains(value, "..") {
+		return false
+	}
+	*url = value
+	return true
 }
 func (s *Service) ReadMessages(ctx context.Context, user model.User, id int64) (int64, error) {
 	c, err := s.Repo.Conversation(ctx, id, user.ID)

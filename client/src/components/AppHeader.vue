@@ -14,6 +14,7 @@ import {
 } from "lucide-vue-next";
 import Avatar from "./Avatar.vue";
 import { auth } from "@/stores/auth";
+import { notifications } from "@/stores/notifications";
 import { notify } from "@/stores/toast";
 
 const route = useRoute();
@@ -45,7 +46,7 @@ async function logout() {
   <header class="site-header">
     <div class="header-inner ui-row">
       <RouterLink class="brand ui-row" to="/" @click="mobileOpen = false">
-        <img class="brand-mark" src="/images/cat_tag3.png" alt="" width="38" height="38" />
+        <img class="brand-mark" src="/images/cat_tag3.webp" alt="" width="38" height="38" />
         <span class="brand-copy ui-stack">
           <strong>搭个伴</strong>
           <small>校园同好社区</small>
@@ -60,6 +61,9 @@ async function logout() {
           :class="{ active: item.to === '/' ? route.path === '/' : route.path.startsWith(item.to) }"
         >
           {{ item.label }}
+          <em v-if="item.to === '/messages' && notifications.unreadMessages > 0" class="nav-badge">
+            {{ notifications.unreadMessages }}
+          </em>
         </RouterLink>
       </nav>
 
@@ -75,6 +79,9 @@ async function logout() {
             >
               <Avatar :user="auth.state.user" :size="32" />
               <span>{{ auth.state.user.nickname }}</span>
+              <em v-if="notifications.pendingApplications > 0" class="nav-badge">
+                {{ notifications.pendingApplications }}
+              </em>
               <ChevronDown :size="16" :class="{ rotated: userMenuOpen }" />
             </button>
             <Transition name="menu">

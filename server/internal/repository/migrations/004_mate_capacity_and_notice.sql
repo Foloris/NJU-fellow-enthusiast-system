@@ -1,0 +1,6 @@
+ALTER TABLE mate_posts
+ ADD COLUMN campus VARCHAR(40) NULL AFTER location,
+ ADD COLUMN capacity INT NOT NULL DEFAULT 1 AFTER campus,
+ ADD COLUMN deadline DATETIME(3) NULL AFTER duration,
+ ADD COLUMN team_notice TEXT NULL AFTER notes,
+ ADD COLUMN closed_at DATETIME(3) NULL AFTER status;

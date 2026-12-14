@@ -3,8 +3,9 @@ import { auth } from "@/stores/auth";
 
 const router = createRouter({
   history: createWebHistory(),
-  scrollBehavior(to, _from, savedPosition) {
+  scrollBehavior(to, from, savedPosition) {
     if (savedPosition) return savedPosition;
+    if (to.path === from.path && (to.name === "mates" || to.name === "exchange") && !to.hash) return false;
     if (to.hash) return { el: to.hash, top: 88 };
     return { top: 0 };
   },
@@ -83,6 +84,11 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
+      path: "/users/:id",
+      name: "user-profile",
+      component: () => import("@/views/UserProfileView.vue"),
+    },
+    {
       path: "/admin",
       name: "admin",
       component: () => import("@/views/AdminView.vue"),
@@ -98,8 +104,7 @@ const router = createRouter({
 
 router.beforeEach(async (to) => {
   await auth.loadMe();
-  // Login/registration and explicitly public help pages are accessible without a session.
-  if (!to.meta.guestOnly && !to.meta.public && !auth.state.user) {
+  if (to.meta.requiresAuth && !auth.state.user) {
     return { name: "login", query: { redirect: to.fullPath } };
   }
   if (to.meta.requiresAdmin && !auth.isAdmin.value) {

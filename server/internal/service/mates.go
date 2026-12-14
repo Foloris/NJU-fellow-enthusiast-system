@@ -13,7 +13,8 @@ func protectContact(p *model.Mate, user model.User) {
 	p.IsOwner = user.ID != 0 && user.ID == p.AuthorID
 	if !canManage(user, p.AuthorID) && (p.MyApplicationStatus == nil || *p.MyApplicationStatus != "accepted") {
 		p.Contact = nil
-		hint := "申请通过后可查看联系方式并私聊"
+		p.TeamNotice = nil
+		hint := "申请通过后可查看联系方式与集合公告，并开始私聊"
 		p.ContactHint = &hint
 	}
 }
@@ -82,6 +83,9 @@ func (s *Service) Apply(ctx context.Context, user model.User, id int64, message 
 	if p.Status != "published" {
 		return 0, fail(404, "搭子帖子不存在或已停止招募")
 	}
+	if p.IsClosed {
+		return 0, fail(409, "该搭子招募已满员或已结束")
+	}
 	if p.AuthorID == user.ID {
 		return 0, fail(400, "不能申请自己发布的搭子")
 	}
@@ -122,9 +126,49 @@ func (s *Service) RespondApplication(ctx context.Context, user model.User, id in
 	if errors.Is(err, repository.ErrProcessed) {
 		return ApplicationResult{}, fail(409, "这条申请已经处理过了")
 	}
+	if errors.Is(err, repository.ErrFull) {
+		return ApplicationResult{}, fail(409, "招募人数已满，如需继续同意请先调大招募人数")
+	}
 	message := "已拒绝申请"
 	if action == "accept" {
 		message = "已同意申请，可以开始私聊"
 	}
 	return ApplicationResult{Message: message, ConversationID: conversation}, err
+}
+
+func (s *Service) SetMateClosed(ctx context.Context, user model.User, id int64, closed bool) error {
+	p, err := s.Repo.Mate(ctx, id, user.ID)
+	if err != nil {
+		return missing(err, "搭子帖子不存在")
+	}
+	if !canManage(user, p.AuthorID) {
+		return fail(403, "只能操作自己发布的搭子")
+	}
+	return s.Repo.SetMateClosed(ctx, id, closed)
+}
+
+func (s *Service) UpdateMateNotice(ctx context.Context, user model.User, id int64, notice *string) error {
+	p, err := s.Repo.Mate(ctx, id, user.ID)
+	if err != nil {
+		return missing(err, "搭子帖子不存在")
+	}
+	if !canManage(user, p.AuthorID) {
+		return fail(403, "只能修改自己发布的搭子公告")
+	}
+	nullEmpty(&notice)
+	if !optionalLength(notice, 500) {
+		return fail(400, "集合公告不能超过500个字符")
+	}
+	return s.Repo.UpdateMateNotice(ctx, id, notice)
+}
+
+func (s *Service) WithdrawApplication(ctx context.Context, user model.User, id int64) error {
+	ok, err := s.Repo.WithdrawApplication(ctx, id, user.ID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fail(409, "只能撤回自己尚在待处理中的申请")
+	}
+	return nil
 }

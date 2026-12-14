@@ -23,10 +23,24 @@ const form = reactive({
   details: "",
   imageUrl: null as string | null,
   location: "",
+  campus: "仙林",
+  capacity: 1,
   contact: "",
   duration: "",
+  deadline: "",
   notes: "",
+  teamNotice: "",
 });
+const campusOptions = ["仙林", "鼓楼", "浦口", "苏州", "线上"];
+
+function toLocalInput(iso: string | null) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 async function load() {
   if (!editId.value) return;
   try {
@@ -45,9 +59,13 @@ async function load() {
       details: data.post.details,
       imageUrl: data.post.imageUrl,
       location: data.post.location ?? "",
+      campus: data.post.campus ?? "仙林",
+      capacity: data.post.capacity || 1,
       contact: data.post.contact ?? "",
       duration: data.post.duration,
+      deadline: toLocalInput(data.post.deadline),
       notes: data.post.notes ?? "",
+      teamNotice: data.post.teamNotice ?? "",
     });
   } catch (error) {
     notify(error instanceof Error ? error.message : "加载失败", "error");
@@ -115,6 +133,19 @@ onMounted(load);
 
         <div class="form-grid">
           <label>
+            <span>所属校区</span>
+            <select v-model="form.campus">
+              <option v-for="c in campusOptions" :key="c" :value="c">{{ c }}</option>
+            </select>
+          </label>
+          <label>
+            <span>招募人数（1—20人）</span>
+            <input v-model.number="form.capacity" type="number" min="1" max="20" required />
+          </label>
+        </div>
+
+        <div class="form-grid">
+          <label>
             <span>持续时间</span>
             <input v-model="form.duration" maxlength="100" required placeholder="例如：周六 08:00—15:00" />
           </label>
@@ -125,6 +156,11 @@ onMounted(load);
         </div>
 
         <label>
+          <span>招募截止时间 <small>选填，到期自动停止招募</small></span>
+          <input v-model="form.deadline" type="datetime-local" />
+        </label>
+
+        <label>
           <span>联系方式</span>
           <input
             v-model="form.contact"
@@ -133,6 +169,16 @@ onMounted(load);
             placeholder="微信号或手机号，仅在申请通过后向申请人展示"
           />
           <small class="field-help">出于隐私保护，联系方式不会出现在公开列表和详情页。</small>
+        </label>
+
+        <label>
+          <span>成团集合公告 <small>选填，仅已通过成员可见</small></span>
+          <textarea
+            v-model="form.teamNotice"
+            rows="2"
+            maxlength="500"
+            placeholder="例如：周六早 8:20 在方肇周体育馆东门集合，穿浅色衣服"
+          />
         </label>
 
         <label>

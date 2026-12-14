@@ -14,6 +14,7 @@ import {
 } from "lucide-vue-next";
 import { api } from "@/api";
 import { auth } from "@/stores/auth";
+import { refreshNotifications } from "@/stores/notifications";
 import { notify } from "@/stores/toast";
 import type { ExchangePost, MatePost, Paginated } from "@/types";
 import Avatar from "@/components/Avatar.vue";
@@ -104,6 +105,22 @@ function selectTab(tab: ProfileTab) {
   void router.push({ query: { ...route.query, tab: tab === "overview" ? undefined : tab } });
 }
 
+function isReceived(application: ApplicationSummary) {
+  return receivedApplications.value.some((item) => item.id === application.id);
+}
+
+async function withdrawApplication(application: ApplicationSummary) {
+  if (!window.confirm(`确定撤回对「${application.post.title}」的申请吗？`)) return;
+  try {
+    await api(`/api/mates/applications/${application.id}`, { method: "DELETE" });
+    sentApplications.value = sentApplications.value.filter((item) => item.id !== application.id);
+    void refreshNotifications();
+    notify("已撤回申请");
+  } catch (error) {
+    notify(error instanceof Error ? error.message : "撤回失败", "error");
+  }
+}
+
 watch(() => route.query.tab, (tab) => {
   activeTab.value = validTabs.includes(tab as ProfileTab) ? tab as ProfileTab : "overview";
 });
@@ -170,11 +187,11 @@ onMounted(load);
       </article>
     </div>
 
-    <LoadingBlock v-if="loading" />
+    <LoadingBlock v-if="loading" variant="grid" />
     <template v-else>
       <template v-if="activeTab === 'posts'">
-        <div v-if="posts.length" class="post-grid">
-          <PostCard v-for="post in posts" :key="post.id" :post="post" />
+        <div v-if="posts.length" class="discussion-list">
+          <PostCard v-for="post in posts" :key="post.id" :post="post" compact />
         </div>
         <EmptyState v-else title="你还没有发布分享" text="记录一个校园片段，也许会遇见想法相近的人。">
           <RouterLink class="button button-small ui-inline" to="/exchange/new">写一篇分享</RouterLink>
@@ -214,13 +231,23 @@ onMounted(load);
                 {{ application.status === "pending" ? "等待回应" : application.status === "accepted" ? "已通过" : "未通过" }}
               </span>
             </div>
-            <RouterLink
-              v-if="application.conversationId"
-              class="text-link ui-inline"
-              :to="`/messages?c=${application.conversationId}`"
-            >
-              私信 <ChevronRight :size="15" />
-            </RouterLink>
+            <div class="ui-row" style="gap: 10px">
+              <button
+                v-if="!isReceived(application) && application.status === 'pending'"
+                type="button"
+                class="button secondary button-small"
+                @click="withdrawApplication(application)"
+              >
+                撤回申请
+              </button>
+              <RouterLink
+                v-if="application.conversationId"
+                class="text-link ui-inline"
+                :to="`/messages?c=${application.conversationId}`"
+              >
+                私信 <ChevronRight :size="15" />
+              </RouterLink>
+            </div>
           </article>
         </div>
         <EmptyState v-else :title="applicationFilter === 'sent' ? '还没有发出申请' : applicationFilter === 'received' ? '还没有收到申请' : '还没有申请记录'" text="找到感兴趣的搭子邀请，提交同行申请后可在这里跟进进度。" />

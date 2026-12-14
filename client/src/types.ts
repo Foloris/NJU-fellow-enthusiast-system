@@ -61,17 +61,40 @@ export type MatePost = {
   details: string;
   imageUrl: string | null;
   location: string | null;
+  campus: string | null;
+  capacity: number;
+  acceptedCount: number;
   contact: string | null;
   contactHint: string | null;
   duration: string;
+  deadline: string | null;
   notes: string | null;
+  teamNotice: string | null;
   status: "published" | "removed";
+  closedAt: string | null;
+  isClosed: boolean;
   createdAt: string;
   updatedAt: string;
   applicationCount: number;
   myApplicationStatus: "pending" | "accepted" | "rejected" | null;
   isOwner: boolean;
   author: Author;
+};
+
+export type NotificationSummary = {
+  unreadMessages: number;
+  pendingApplications: number;
+  totalUnread: number;
+};
+
+export type PublicProfile = {
+  user: Author;
+  bio: string;
+  createdAt: string;
+  exchangeCount: number;
+  mateCount: number;
+  posts: ExchangePost[];
+  mates: MatePost[];
 };
 
 export type Application = {
@@ -95,7 +118,10 @@ export type Conversation = {
 
 export type ChatMessage = {
   id: number;
+  type: "text" | "image" | "audio";
   content: string;
+  mediaUrl: string | null;
+  mediaDuration: number | null;
   createdAt: string;
   readAt: string | null;
   sender: Pick<Author, "id" | "nickname" | "avatar">;
