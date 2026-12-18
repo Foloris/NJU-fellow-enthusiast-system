@@ -186,6 +186,9 @@ func (a *API) frontend(w http.ResponseWriter, r *http.Request) {
 	file := filepath.Join(a.cfg.ClientDir, filepath.FromSlash(clean))
 	info, err := os.Stat(file)
 	if err == nil && !info.IsDir() {
+		if clean == "index.html" {
+			w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
+		}
 		http.ServeFile(w, r, file)
 		return
 	}
@@ -194,5 +197,6 @@ func (a *API) frontend(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 503, messageResponse{Message: "前端尚未构建，请运行 npm run build 或使用 Vite 开发服务"})
 		return
 	}
+	w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
 	http.ServeFile(w, r, index)
 }

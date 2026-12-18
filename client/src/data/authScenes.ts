@@ -13,14 +13,14 @@ export type AuthScene = {
 // 请先将图片转为 WebP 放入 client/public/images/auth-scenes/，再在此修改对应条目。
 export const AUTH_SCENES: AuthScene[] = [
   {
-    image: "/images/auth-scenes/gulou-beidalou.webp",
+    image: "/images/auth-scenes/gulou-beidalou-redstar.webp",
     location: "鼓楼 · 北大楼",
     quote: "红星映秋藤，百年北大楼见证青春交汇",
     subtitle: "鼓楼校区 · 漫步在红叶攀爬的百年青砖与光影之间",
     tags: ["胶片扫街", "建筑打卡", "城市漫步"],
   },
   {
-    image: "/images/auth-scenes/taixue-road.webp",
+    image: "/images/auth-scenes/taixue-road-ginkgo.webp",
     location: "太学路 · 银杏林荫",
     quote: "银杏荫下太学路，转角遇见同频的人",
     subtitle: "校园漫步 · 在绿意微风与路牌光影间，和同好一起慢慢走",
@@ -43,7 +43,7 @@ export const AUTH_SCENES: AuthScene[] = [
     scrim: "strong",
   },
   {
-    image: "/images/auth-scenes/xianlin-library.webp",
+    image: "/images/auth-scenes/duxia-library-dusk.webp",
     location: "仙林 · 杜厦图书馆",
     quote: "粉霞落满杜厦长阶，并肩自习不觉夜长",
     subtitle: "杜厦图书馆 · 在温柔晚霞与暖黄灯火里，专注打卡、互助备考",
