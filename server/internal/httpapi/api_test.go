@@ -28,6 +28,9 @@ func TestRoutesAndGuestBoundaries(t *testing.T) {
 		status             int
 	}{
 		{"GET", "/api/auth/me", "", 200}, {"GET", "/api/admin/summary", "", 401}, {"POST", "/api/uploads", "", 401}, {"POST", "/api/mates/1/apply", "{}", 401}, {"GET", "/ws", "", 401},
+		{"GET", "/api/notifications", "", 401}, {"POST", "/api/notifications/read-all", "", 401}, {"POST", "/api/notifications/1/read", "", 401},
+		{"GET", "/api/favorites/mine", "", 401}, {"POST", "/api/mates/1/leave", "", 401}, {"POST", "/api/mates/1/cancel", "{}", 401}, {"POST", "/api/mates/1/favorite", "", 401},
+		{"POST", "/api/auth/password-reset/confirm", "{}", 400},
 		{"POST", "/api/auth/register", "{", 400}, {"POST", "/api/auth/register", "{} {}", 400}, {"POST", "/api/auth/register", "{}", 400},
 		{"GET", "/api/unknown", "", 404}, {"GET", "/mates/123", "", 200},
 	} {

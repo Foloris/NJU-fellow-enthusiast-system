@@ -2,6 +2,7 @@
 import { computed, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
+  Bookmark,
   ChevronDown,
   FileText,
   LogOut,
@@ -13,6 +14,7 @@ import {
   X,
 } from "lucide-vue-next";
 import Avatar from "./Avatar.vue";
+import NotificationCenter from "./NotificationCenter.vue";
 import { auth } from "@/stores/auth";
 import { notifications } from "@/stores/notifications";
 import { notify } from "@/stores/toast";
@@ -21,6 +23,14 @@ const route = useRoute();
 const router = useRouter();
 const mobileOpen = ref(false);
 const userMenuOpen = ref(false);
+const notificationCenterRef = ref<InstanceType<typeof NotificationCenter> | null>(null);
+
+function toggleUserMenu() {
+  userMenuOpen.value = !userMenuOpen.value;
+  if (userMenuOpen.value) {
+    notificationCenterRef.value?.close();
+  }
+}
 
 const nav = computed(() => [
   { to: "/", label: "发现" },
@@ -69,13 +79,14 @@ async function logout() {
 
       <div class="header-actions ui-row">
         <template v-if="auth.state.user">
+          <NotificationCenter ref="notificationCenterRef" @open="userMenuOpen = false" />
           <div class="user-menu">
             <button
               class="user-chip user-menu-trigger ui-row ui-panel"
               type="button"
               aria-haspopup="menu"
               :aria-expanded="userMenuOpen"
-              @click="userMenuOpen = !userMenuOpen"
+              @click="toggleUserMenu"
             >
               <Avatar :user="auth.state.user" :size="32" />
               <span>{{ auth.state.user.nickname }}</span>
@@ -94,6 +105,9 @@ async function logout() {
                 </RouterLink>
                 <RouterLink to="/profile?tab=mates" role="menuitem" @click="userMenuOpen = false">
                   <Users :size="16" /> 我的搭子
+                </RouterLink>
+                <RouterLink to="/profile?tab=favorites" role="menuitem" @click="userMenuOpen = false">
+                  <Bookmark :size="16" /> 我的收藏
                 </RouterLink>
                 <RouterLink to="/profile?tab=applications" role="menuitem" @click="userMenuOpen = false">
                   <MessageCircle :size="16" /> 申请记录
@@ -146,6 +160,9 @@ async function logout() {
         </RouterLink>
         <RouterLink v-if="auth.state.user" to="/profile?tab=mates" @click="mobileOpen = false">
           <Users :size="18" /> 我的搭子
+        </RouterLink>
+        <RouterLink v-if="auth.state.user" to="/profile?tab=favorites" @click="mobileOpen = false">
+          <Bookmark :size="18" /> 我的收藏
         </RouterLink>
         <RouterLink v-if="auth.state.user" to="/profile?tab=applications" @click="mobileOpen = false">
           <MessageCircle :size="18" /> 申请记录

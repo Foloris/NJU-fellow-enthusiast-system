@@ -40,6 +40,7 @@ type userResponse struct {
 func New(s *service.Service, hub *realtime.Hub, cfg config.Config) http.Handler {
 	a := &API{service: s, hub: hub, cfg: cfg, mux: http.NewServeMux()}
 	a.routes()
+	a.socialRoutes()
 	uploads := http.StripPrefix("/uploads/", http.FileServer(http.Dir(cfg.UploadDir)))
 	a.mux.Handle("GET /uploads/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "public, max-age=604800")
@@ -141,14 +142,18 @@ func number(value string, fallback, maximum int) int {
 func filter(r *http.Request) model.Filter {
 	q := r.URL.Query()
 	return model.Filter{
-		Query:     strings.TrimSpace(q.Get("q")),
-		Tags:      q["tag"],
-		Campus:    strings.TrimSpace(q.Get("campus")),
-		OpenOnly:  q.Get("openOnly") == "true",
-		TimeRange: strings.TrimSpace(q.Get("timeRange")),
-		Mine:      q.Get("mine") == "true",
-		Page:      number(q.Get("page"), 1, 1000000),
-		PageSize:  number(q.Get("pageSize"), 12, 50),
+		Query:       strings.TrimSpace(q.Get("q")),
+		Media:       q.Get("media"),
+		Recommended: q.Get("recommended") == "true",
+		Tags:        q["tag"],
+		Campus:      strings.TrimSpace(q.Get("campus")),
+		OpenOnly:    q.Get("openOnly") == "true",
+		TimeRange:   strings.TrimSpace(q.Get("timeRange")),
+		EventRange:  strings.TrimSpace(q.Get("eventRange")),
+		EventDate:   strings.TrimSpace(q.Get("eventDate")),
+		Mine:        q.Get("mine") == "true",
+		Page:        number(q.Get("page"), 1, 1000000),
+		PageSize:    number(q.Get("pageSize"), 12, 50),
 	}
 }
 func (a *API) cookie(w http.ResponseWriter, value string, clear bool) {

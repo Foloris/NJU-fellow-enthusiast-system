@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 
 	"campus-fellow/server/internal/model"
@@ -83,6 +84,9 @@ func (s *Service) Apply(ctx context.Context, user model.User, id int64, message 
 	if p.Status != "published" {
 		return 0, fail(404, "搭子帖子不存在或已停止招募")
 	}
+	if p.IsCancelled {
+		return 0, fail(409, "该搭子活动已取消")
+	}
 	if p.IsClosed {
 		return 0, fail(409, "该搭子招募已满员或已结束")
 	}
@@ -90,10 +94,16 @@ func (s *Service) Apply(ctx context.Context, user model.User, id int64, message 
 		return 0, fail(400, "不能申请自己发布的搭子")
 	}
 	application, err := s.Repo.Apply(ctx, id, user.ID, message)
-	if repository.Duplicate(err) {
+	if errors.Is(err, repository.ErrAlreadyApplied) || repository.Duplicate(err) {
 		return 0, fail(409, "你已经申请过这个搭子")
 	}
-	return application, err
+	if err != nil {
+		return 0, err
+	}
+	s.notifyUser(ctx, p.AuthorID, "recruitment", "mate_applied", "收到新的搭子申请",
+		fmt.Sprintf("%s 申请加入「%s」：%s", user.Nickname, previewText(p.Title, 20), previewText(message, 40)),
+		fmt.Sprintf("/mates/%d", id), &user.ID)
+	return application, nil
 }
 func (s *Service) Applications(ctx context.Context, user model.User, id int64) ([]model.Application, error) {
 	p, err := s.Repo.Mate(ctx, id, user.ID)
@@ -129,11 +139,25 @@ func (s *Service) RespondApplication(ctx context.Context, user model.User, id in
 	if errors.Is(err, repository.ErrFull) {
 		return ApplicationResult{}, fail(409, "招募人数已满，如需继续同意请先调大招募人数")
 	}
+	if err != nil {
+		return ApplicationResult{}, err
+	}
+	title := "搭子邀请"
+	if p, mateErr := s.Repo.Mate(ctx, a.MateID, user.ID); mateErr == nil {
+		title = previewText(p.Title, 24)
+	}
 	message := "已拒绝申请"
 	if action == "accept" {
 		message = "已同意申请，可以开始私聊"
+		s.notifyUser(ctx, a.ApplicantID, "recruitment", "application_accepted", "搭子申请已通过",
+			fmt.Sprintf("你对「%s」的申请已通过，现在可以查看联系方式并开始私聊", title),
+			fmt.Sprintf("/mates/%d", a.MateID), &user.ID)
+	} else {
+		s.notifyUser(ctx, a.ApplicantID, "recruitment", "application_rejected", "搭子申请未通过",
+			fmt.Sprintf("你对「%s」的申请暂未通过，去看看其他同频搭子吧", title),
+			fmt.Sprintf("/mates/%d", a.MateID), &user.ID)
 	}
-	return ApplicationResult{Message: message, ConversationID: conversation}, err
+	return ApplicationResult{Message: message, ConversationID: conversation}, nil
 }
 
 func (s *Service) SetMateClosed(ctx context.Context, user model.User, id int64, closed bool) error {
@@ -143,6 +167,9 @@ func (s *Service) SetMateClosed(ctx context.Context, user model.User, id int64, 
 	}
 	if !canManage(user, p.AuthorID) {
 		return fail(403, "只能操作自己发布的搭子")
+	}
+	if p.IsCancelled {
+		return fail(409, "已取消的活动无法重新开放招募")
 	}
 	return s.Repo.SetMateClosed(ctx, id, closed)
 }
@@ -159,7 +186,19 @@ func (s *Service) UpdateMateNotice(ctx context.Context, user model.User, id int6
 	if !optionalLength(notice, 500) {
 		return fail(400, "集合公告不能超过500个字符")
 	}
-	return s.Repo.UpdateMateNotice(ctx, id, notice)
+	if err := s.Repo.UpdateMateNotice(ctx, id, notice); err != nil {
+		return err
+	}
+	if notice != nil {
+		if members, err := s.Repo.AcceptedApplicantIDs(ctx, id); err == nil {
+			for _, memberID := range members {
+				s.notifyUser(ctx, memberID, "recruitment", "team_notice_updated", "集合公告已更新",
+					fmt.Sprintf("「%s」更新了集合公告：%s", previewText(p.Title, 20), previewText(*notice, 45)),
+					fmt.Sprintf("/mates/%d", id), &user.ID)
+			}
+		}
+	}
+	return nil
 }
 
 func (s *Service) WithdrawApplication(ctx context.Context, user model.User, id int64) error {
@@ -171,4 +210,62 @@ func (s *Service) WithdrawApplication(ctx context.Context, user model.User, id i
 		return fail(409, "只能撤回自己尚在待处理中的申请")
 	}
 	return nil
+}
+
+func (s *Service) LeaveMate(ctx context.Context, user model.User, id int64) error {
+	p, err := s.Repo.Mate(ctx, id, user.ID)
+	if err != nil {
+		return missing(err, "搭子帖子不存在")
+	}
+	if p.Status != "published" {
+		return fail(404, "搭子帖子不存在或已被下架")
+	}
+	ok, err := s.Repo.LeaveApplication(ctx, id, user.ID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fail(409, "当前未加入该活动或已退出")
+	}
+	s.notifyUser(ctx, p.AuthorID, "recruitment", "member_left", "成员已退出活动",
+		fmt.Sprintf("%s 已退出「%s」，已自动释放 1 个招募名额", user.Nickname, previewText(p.Title, 22)),
+		fmt.Sprintf("/mates/%d", id), &user.ID)
+	return nil
+}
+
+func (s *Service) CancelMate(ctx context.Context, user model.User, id int64, reason *string) error {
+	p, err := s.Repo.Mate(ctx, id, user.ID)
+	if err != nil {
+		return missing(err, "搭子帖子不存在")
+	}
+	if !canManage(user, p.AuthorID) {
+		return fail(403, "只能取消自己发布的搭子活动")
+	}
+	if p.IsCancelled {
+		return fail(409, "该活动已取消")
+	}
+	nullEmpty(&reason)
+	if !optionalLength(reason, 200) {
+		return fail(400, "取消原因不能超过200个字符")
+	}
+	members, err := s.Repo.CancelMate(ctx, id, reason)
+	if errors.Is(err, repository.ErrProcessed) {
+		return fail(409, "该活动已取消")
+	}
+	if err != nil {
+		return err
+	}
+	body := fmt.Sprintf("发起人取消了活动「%s」", previewText(p.Title, 24))
+	if reason != nil {
+		body += "，原因：" + *reason
+	}
+	for _, memberID := range members {
+		s.notifyUser(ctx, memberID, "system", "mate_cancelled", "搭子活动已取消", body, fmt.Sprintf("/mates/%d", id), &user.ID)
+	}
+	return nil
+}
+
+func (s *Service) ToggleMateFavorite(ctx context.Context, user model.User, id int64) (Reaction, error) {
+	active, count, err := s.Repo.ToggleMateFavorite(ctx, id, user.ID)
+	return Reaction{Active: active, Count: count}, missing(err, "搭子帖子不存在或已被下架")
 }

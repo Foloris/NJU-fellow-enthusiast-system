@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { Plus, X } from "lucide-vue-next";
+import { CalendarDays, Plus, X } from "lucide-vue-next";
 import { api } from "@/api";
 import { auth } from "@/stores/auth";
 import { notify } from "@/stores/toast";
@@ -19,7 +19,8 @@ const loading = ref(true);
 const q = ref("");
 const tags = ref<string[]>([]);
 const campus = ref("");
-const timeRange = ref("");
+const eventRange = ref("");
+const eventDate = ref("");
 const openOnly = ref(false);
 const page = ref(1);
 const total = ref(0);
@@ -30,13 +31,17 @@ const campusOptions = [
   { value: "鼓楼", label: "鼓楼" },
   { value: "浦口", label: "浦口" },
   { value: "苏州", label: "苏州" },
+  { value: "校外", label: "校外" },
   { value: "线上", label: "线上" },
 ];
-const timeOptions = [
+const eventTimeOptions = [
   { value: "", label: "全部" },
-  { value: "today", label: "今天发布" },
-  { value: "week", label: "近 7 天" },
+  { value: "today", label: "今天" },
+  { value: "week", label: "近7天" },
+  { value: "weekend", label: "本周末" },
+  { value: "long_term", label: "长期" },
 ];
+const dateInputRef = ref<HTMLInputElement | null>(null);
 let request = 0;
 
 watch(
@@ -47,14 +52,16 @@ watch(
       (t): t is string => typeof t === "string",
     );
     campus.value = String(query.campus ?? "");
-    timeRange.value = String(query.timeRange ?? "");
+    eventDate.value = String(query.eventDate ?? "");
+    eventRange.value = eventDate.value ? "" : String(query.eventRange ?? "");
     openOnly.value = query.openOnly === "true";
     page.value = Math.max(1, Number(query.page) || 1);
 
     const params = new URLSearchParams({ page: String(page.value), pageSize: String(pageSize) });
     if (q.value) params.set("q", q.value);
     if (campus.value) params.set("campus", campus.value);
-    if (timeRange.value) params.set("timeRange", timeRange.value);
+    if (eventDate.value) params.set("eventDate", eventDate.value);
+    else if (eventRange.value) params.set("eventRange", eventRange.value);
     if (openOnly.value) params.set("openOnly", "true");
     tags.value.forEach((tag) => params.append("tag", tag));
 
@@ -85,7 +92,7 @@ function applySearch() {
       ...(q.value.trim() ? { q: q.value.trim() } : {}),
       ...(tags.value.length ? { tag: tags.value } : {}),
       ...(campus.value ? { campus: campus.value } : {}),
-      ...(timeRange.value ? { timeRange: timeRange.value } : {}),
+      ...(eventDate.value ? { eventDate: eventDate.value } : eventRange.value ? { eventRange: eventRange.value } : {}),
       ...(openOnly.value ? { openOnly: "true" } : {}),
     },
   });
@@ -96,9 +103,45 @@ function selectCampus(value: string) {
   applySearch();
 }
 
-function selectTimeRange(value: string) {
-  timeRange.value = value;
+function selectEventRange(value: string) {
+  eventDate.value = "";
+  eventRange.value = value;
   applySearch();
+}
+
+function selectEventDate(value: string) {
+  eventDate.value = value;
+  if (value) eventRange.value = "";
+  applySearch();
+}
+
+function openDatePicker() {
+  const el = dateInputRef.value as (HTMLInputElement & { showPicker?: () => void }) | null;
+  if (!el) return;
+  if (typeof el.showPicker === "function") {
+    try {
+      el.showPicker();
+      return;
+    } catch {
+      // Fallback for browsers where showPicker requires direct activation
+    }
+  }
+  el.focus();
+  el.click();
+}
+
+function formatShortDate(raw: string) {
+  const [, m, d] = raw.split("-");
+  if (!m || !d) return raw;
+  return `${Number(m)}月${Number(d)}日`;
+}
+
+function eventRangeLabel(value: string) {
+  if (value === "today") return "今天";
+  if (value === "week") return "近7天";
+  if (value === "weekend") return "本周末";
+  if (value === "long_term") return "长期";
+  return value;
 }
 
 function toggleOpenOnly() {
@@ -110,7 +153,8 @@ function clearFilters() {
   q.value = "";
   tags.value = [];
   campus.value = "";
-  timeRange.value = "";
+  eventRange.value = "";
+  eventDate.value = "";
   openOnly.value = false;
   applySearch();
 }
@@ -140,14 +184,14 @@ function changePage(value: number) {
       v-model:tags="tags"
       label="筛选搭子"
       placeholder="搜活动、兴趣或地点"
-      :extra-active="Boolean(campus || timeRange || openOnly)"
+      :extra-active="Boolean(campus || eventRange || eventDate || openOnly)"
       @search="applySearch"
       @reset="clearFilters"
     >
       <div class="mates-filter-rows">
         <div class="mates-filter-line">
-          <span class="filter-axis-label">校区</span>
-          <div class="filter-pill-group campus-options ui-wrap" role="group" aria-label="按校区筛选">
+          <span class="filter-axis-label">地点</span>
+          <div class="filter-pill-group campus-options ui-wrap" role="group" aria-label="按活动地点筛选">
             <button
               v-for="item in campusOptions"
               :key="item.value || 'all'"
@@ -163,18 +207,48 @@ function changePage(value: number) {
 
         <div class="mates-filter-line mates-filter-line-split">
           <div class="mates-filter-subline">
-            <span class="filter-axis-label">时间</span>
-            <div class="filter-pill-group ui-wrap" role="group" aria-label="按发布时间筛选">
+            <span class="filter-axis-label">日期</span>
+            <div class="filter-pill-group ui-wrap" role="group" aria-label="按活动日期筛选">
               <button
-                v-for="item in timeOptions"
+                v-for="item in eventTimeOptions"
                 :key="item.value || 'all'"
                 type="button"
                 class="filter-pill"
-                :aria-pressed="timeRange === item.value"
-                @click="selectTimeRange(item.value)"
+                :aria-pressed="item.value === '' ? !eventRange && !eventDate : eventRange === item.value && !eventDate"
+                @click="selectEventRange(item.value)"
               >
                 {{ item.label }}
               </button>
+              <div class="event-date-wrap" :class="{ active: Boolean(eventDate) }">
+                <button
+                  type="button"
+                  class="filter-pill event-date-btn"
+                  :aria-pressed="Boolean(eventDate)"
+                  tabindex="-1"
+                  @click="openDatePicker"
+                >
+                  <CalendarDays :size="14" />
+                  <span>{{ eventDate ? formatShortDate(eventDate) : "自选日期" }}</span>
+                </button>
+                <input
+                  ref="dateInputRef"
+                  type="date"
+                  class="event-date-native"
+                  :value="eventDate"
+                  aria-label="自选活动日期"
+                  @click="openDatePicker"
+                  @change="selectEventDate(($event.target as HTMLInputElement).value)"
+                />
+                <button
+                  v-if="eventDate"
+                  type="button"
+                  class="event-date-clear"
+                  aria-label="清除自选日期"
+                  @click.stop="selectEventDate('')"
+                >
+                  <X :size="12" />
+                </button>
+              </div>
             </div>
           </div>
 
@@ -194,10 +268,13 @@ function changePage(value: number) {
 
       <template #conditions>
         <button v-if="campus" type="button" class="active-filter-chip" @click="selectCampus('')">
-          校区：{{ campus }} <X :size="12" />
+          地点：{{ campus }} <X :size="12" />
         </button>
-        <button v-if="timeRange" type="button" class="active-filter-chip" @click="selectTimeRange('')">
-          时间：{{ timeRange === "today" ? "今天发布" : "近 7 天" }} <X :size="12" />
+        <button v-if="eventDate" type="button" class="active-filter-chip" @click="selectEventDate('')">
+          日期：{{ formatShortDate(eventDate) }} <X :size="12" />
+        </button>
+        <button v-else-if="eventRange" type="button" class="active-filter-chip" @click="selectEventRange('')">
+          日期：{{ eventRangeLabel(eventRange) }} <X :size="12" />
         </button>
         <button v-if="openOnly" type="button" class="active-filter-chip" @click="toggleOpenOnly">
           状态：只看招募中 <X :size="12" />

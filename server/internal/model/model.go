@@ -41,6 +41,9 @@ type Exchange struct {
 }
 
 type Comment struct {
+	ParentID  *int64 `json:"parentId"`
+	Liked     bool   `json:"liked"`
+	LikeCount int    `json:"likeCount"`
 	ID        int64  `json:"id"`
 	Content   string `json:"content"`
 	CreatedAt string `json:"createdAt"`
@@ -61,12 +64,21 @@ type Mate struct {
 	Contact             *string  `json:"contact"`
 	ContactHint         *string  `json:"contactHint"`
 	Duration            string   `json:"duration"`
+	IsLongTerm          bool     `json:"isLongTerm"`
+	EventStartAt        *string  `json:"eventStartAt"`
+	EventEndAt          *string  `json:"eventEndAt"`
+	IsEnded             bool     `json:"isEnded"`
 	Deadline            *string  `json:"deadline"`
 	Notes               *string  `json:"notes"`
 	TeamNotice          *string  `json:"teamNotice"`
 	Status              string   `json:"status"`
 	ClosedAt            *string  `json:"closedAt"`
+	CancelledAt         *string  `json:"cancelledAt"`
+	CancelReason        *string  `json:"cancelReason"`
+	IsCancelled         bool     `json:"isCancelled"`
 	IsClosed            bool     `json:"isClosed"`
+	FavoriteCount       int      `json:"favoriteCount"`
+	Favorited           bool     `json:"favorited"`
 	CreatedAt           string   `json:"createdAt"`
 	UpdatedAt           string   `json:"updatedAt"`
 	ApplicationCount    int      `json:"applicationCount"`
@@ -218,24 +230,45 @@ type ExchangeInput struct {
 }
 
 type MateInput struct {
-	Title      string   `json:"title"`
-	Tags       []string `json:"tags"`
-	Details    string   `json:"details"`
-	ImageURL   *string  `json:"imageUrl"`
-	Location   *string  `json:"location"`
-	Campus     *string  `json:"campus"`
-	Capacity   int      `json:"capacity"`
-	Contact    string   `json:"contact"`
-	Duration   string   `json:"duration"`
-	Deadline   *string  `json:"deadline"`
-	Notes      *string  `json:"notes"`
-	TeamNotice *string  `json:"teamNotice"`
+	Title        string   `json:"title"`
+	Tags         []string `json:"tags"`
+	Details      string   `json:"details"`
+	ImageURL     *string  `json:"imageUrl"`
+	Location     *string  `json:"location"`
+	Campus       *string  `json:"campus"`
+	Capacity     int      `json:"capacity"`
+	Contact      string   `json:"contact"`
+	Duration     string   `json:"duration"`
+	IsLongTerm   bool     `json:"isLongTerm"`
+	EventStartAt *string  `json:"eventStartAt"`
+	EventEndAt   *string  `json:"eventEndAt"`
+	Deadline     *string  `json:"deadline"`
+	Notes        *string  `json:"notes"`
+	TeamNotice   *string  `json:"teamNotice"`
 }
 
 type NotificationSummary struct {
 	UnreadMessages      int `json:"unreadMessages"`
 	PendingApplications int `json:"pendingApplications"`
+	UnreadNotifications int `json:"unreadNotifications"`
 	TotalUnread         int `json:"totalUnread"`
+}
+
+type Notification struct {
+	ID        int64   `json:"id"`
+	Category  string  `json:"category"`
+	Kind      string  `json:"kind"`
+	Title     string  `json:"title"`
+	Body      string  `json:"body"`
+	Link      string  `json:"link"`
+	IsRead    bool    `json:"isRead"`
+	CreatedAt string  `json:"createdAt"`
+	Actor     *Author `json:"actor"`
+}
+
+type FavoritesPayload struct {
+	Posts []Exchange `json:"posts"`
+	Mates []Mate     `json:"mates"`
 }
 
 type PublicProfile struct {
@@ -262,13 +295,17 @@ type ReportAction struct {
 }
 
 type Filter struct {
-	Query     string
-	Tags      []string
-	Campus    string
-	OpenOnly  bool
-	TimeRange string
-	Mine      bool
-	AuthorID  int64
-	Page      int
-	PageSize  int
+	Media       string
+	Recommended bool
+	Query       string
+	Tags        []string
+	Campus      string
+	OpenOnly    bool
+	TimeRange   string
+	EventRange  string
+	EventDate   string
+	Mine        bool
+	AuthorID    int64
+	Page        int
+	PageSize    int
 }

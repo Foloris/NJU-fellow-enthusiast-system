@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import SocialSettings from "@/components/SocialSettings.vue";
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
   ArrowLeft,
   ArrowRight,
+  Bookmark,
   CalendarDays,
   ChevronRight,
   FileText,
@@ -16,7 +18,7 @@ import { api } from "@/api";
 import { auth } from "@/stores/auth";
 import { refreshNotifications } from "@/stores/notifications";
 import { notify } from "@/stores/toast";
-import type { ExchangePost, MatePost, Paginated } from "@/types";
+import type { ExchangePost, FavoritesPayload, MatePost, Paginated } from "@/types";
 import Avatar from "@/components/Avatar.vue";
 import ImageUpload from "@/components/ImageUpload.vue";
 import LoadingBlock from "@/components/LoadingBlock.vue";
@@ -27,7 +29,7 @@ import MateCard from "@/components/MateCard.vue";
 type ApplicationSummary = {
   id: number;
   message: string;
-  status: "pending" | "accepted" | "rejected";
+  status: "pending" | "accepted" | "rejected" | "left";
   createdAt: string;
   post: { id: number; title: string; status: string };
   applicantNickname: string;
@@ -35,16 +37,19 @@ type ApplicationSummary = {
   conversationId: number | null;
 };
 
-type ProfileTab = "overview" | "posts" | "mates" | "applications" | "edit";
+type ProfileTab = "overview" | "posts" | "mates" | "applications" | "favorites" | "edit";
 const route = useRoute();
 const router = useRouter();
-const validTabs: ProfileTab[] = ["overview", "posts", "mates", "applications", "edit"];
+const validTabs: ProfileTab[] = ["overview", "posts", "mates", "applications", "favorites", "edit"];
 const activeTab = ref<ProfileTab>(validTabs.includes(route.query.tab as ProfileTab) ? route.query.tab as ProfileTab : "overview");
 const loading = ref(true);
 const saving = ref(false);
 const applicationFilter = ref<"all" | "sent" | "received">("all");
+const favoriteFilter = ref<"all" | "posts" | "mates">("all");
 const posts = ref<ExchangePost[]>([]);
 const mates = ref<MatePost[]>([]);
+const favoritePosts = ref<ExchangePost[]>([]);
+const favoriteMates = ref<MatePost[]>([]);
 const sentApplications = ref<ApplicationSummary[]>([]);
 const receivedApplications = ref<ApplicationSummary[]>([]);
 const profileForm = reactive({
@@ -66,16 +71,19 @@ const visibleApplications = computed(() => {
 async function load() {
   loading.value = true;
   try {
-    const [myPosts, myMates, sent, received] = await Promise.all([
+    const [myPosts, myMates, sent, received, favorites] = await Promise.all([
       api<Paginated<ExchangePost>>("/api/exchange/posts?mine=true&pageSize=50"),
       api<Paginated<MatePost>>("/api/mates?mine=true&pageSize=50"),
       api<{ items: ApplicationSummary[] }>("/api/mates/applications/mine?scope=sent"),
       api<{ items: ApplicationSummary[] }>("/api/mates/applications/mine?scope=received"),
+      api<FavoritesPayload>("/api/favorites/mine"),
     ]);
     posts.value = myPosts.items;
     mates.value = myMates.items;
     sentApplications.value = sent.items;
     receivedApplications.value = received.items;
+    favoritePosts.value = favorites.posts;
+    favoriteMates.value = favorites.mates;
   } catch (error) {
     notify(error instanceof Error ? error.message : "个人内容加载失败", "error");
   } finally {
@@ -121,15 +129,30 @@ async function withdrawApplication(application: ApplicationSummary) {
   }
 }
 
+async function leaveActivity(application: ApplicationSummary) {
+  if (!window.confirm(`确定退出「${application.post.title}」吗？退出后将释放 1 个招募名额。`)) return;
+  try {
+    await api(`/api/mates/${application.post.id}/leave`, { method: "POST" });
+    application.status = "left";
+    void refreshNotifications();
+    notify("已退出该活动");
+  } catch (error) {
+    notify(error instanceof Error ? error.message : "退出失败", "error");
+  }
+}
+
 watch(() => route.query.tab, (tab) => {
   activeTab.value = validTabs.includes(tab as ProfileTab) ? tab as ProfileTab : "overview";
 });
+
+const totalFavorites = computed(() => favoritePosts.value.length + favoriteMates.value.length);
 
 const sectionMeta = computed(() => ({
   overview: { eyebrow: "YOUR CAMPUS SPACE", title: "个人资料", description: "管理你的校园名片，查看在社区中的参与记录。", action: "" },
   posts: { eyebrow: "YOUR STORIES", title: "我的分享", description: "你发布的校园动态与兴趣记录。", action: "写一篇分享" },
   mates: { eyebrow: "YOUR PLANS", title: "我的搭子", description: "查看你发起的同行计划和活动邀请。", action: "发布搭子邀请" },
   applications: { eyebrow: "REQUESTS", title: "申请记录", description: "跟进你发出的申请，以及收到的同行请求。", action: "查看私信" },
+  favorites: { eyebrow: "SAVED ITEMS", title: "我的收藏", description: "收藏的校园分享与搭子邀请都在这里。", action: "去逛逛搭子" },
   edit: { eyebrow: "PROFILE SETTINGS", title: "编辑资料", description: "更新头像、昵称和个人简介。", action: "" },
 }[activeTab.value]));
 
@@ -170,6 +193,9 @@ onMounted(load);
       <RouterLink v-else-if="activeTab === 'applications'" class="button secondary ui-inline" to="/messages">
         <MessageCircle :size="16" /> {{ sectionMeta.action }}
       </RouterLink>
+      <RouterLink v-else-if="activeTab === 'favorites'" class="button secondary ui-inline" to="/mates">
+        <Bookmark :size="16" /> {{ sectionMeta.action }}
+      </RouterLink>
     </header>
 
     <div v-if="activeTab === 'overview' && !loading" class="profile-overview-grid">
@@ -185,8 +211,13 @@ onMounted(load);
         <img src="/images/atlas/mail.svg" alt="" /><strong>{{ allApplications.length }}</strong><span>条申请记录</span>
         <button type="button" @click="selectTab('applications')">查看申请记录 <ArrowRight :size="15" /></button>
       </article>
+      <article class="profile-overview-card">
+        <Bookmark :size="26" /><strong>{{ totalFavorites }}</strong><span>条我的收藏</span>
+        <button type="button" @click="selectTab('favorites')">查看我的收藏 <ArrowRight :size="15" /></button>
+      </article>
     </div>
 
+    <SocialSettings v-if="activeTab === 'overview'" @changed="load" />
     <LoadingBlock v-if="loading" variant="grid" />
     <template v-else>
       <template v-if="activeTab === 'posts'">
@@ -228,7 +259,15 @@ onMounted(load);
                 }}
               </p>
               <span class="status-pill ui-inline" :class="application.status">
-                {{ application.status === "pending" ? "等待回应" : application.status === "accepted" ? "已通过" : "未通过" }}
+                {{
+                  application.status === "pending"
+                    ? "等待回应"
+                    : application.status === "accepted"
+                      ? "已通过"
+                      : application.status === "left"
+                        ? "已退出"
+                        : "未通过"
+                }}
               </span>
             </div>
             <div class="ui-row" style="gap: 10px">
@@ -239,6 +278,14 @@ onMounted(load);
                 @click="withdrawApplication(application)"
               >
                 撤回申请
+              </button>
+              <button
+                v-if="!isReceived(application) && application.status === 'accepted'"
+                type="button"
+                class="button secondary button-small"
+                @click="leaveActivity(application)"
+              >
+                退出活动
               </button>
               <RouterLink
                 v-if="application.conversationId"
@@ -251,6 +298,42 @@ onMounted(load);
           </article>
         </div>
         <EmptyState v-else :title="applicationFilter === 'sent' ? '还没有发出申请' : applicationFilter === 'received' ? '还没有收到申请' : '还没有申请记录'" text="找到感兴趣的搭子邀请，提交同行申请后可在这里跟进进度。" />
+      </template>
+
+      <template v-if="activeTab === 'favorites'">
+        <div class="application-filters" role="group" aria-label="筛选收藏内容">
+          <button :class="{ active: favoriteFilter === 'all' }" @click="favoriteFilter = 'all'">
+            全部 <span>{{ totalFavorites }}</span>
+          </button>
+          <button :class="{ active: favoriteFilter === 'posts' }" @click="favoriteFilter = 'posts'">
+            同好交流 <span>{{ favoritePosts.length }}</span>
+          </button>
+          <button :class="{ active: favoriteFilter === 'mates' }" @click="favoriteFilter = 'mates'">
+            找搭子 <span>{{ favoriteMates.length }}</span>
+          </button>
+        </div>
+        <div v-if="totalFavorites" class="ui-stack" style="gap: 24px">
+          <section v-if="(favoriteFilter === 'all' || favoriteFilter === 'mates') && favoriteMates.length" class="ui-stack" style="gap: 12px">
+            <h3 style="margin: 0; font-size: 16px">收藏的搭子邀请</h3>
+            <div class="mate-grid">
+              <MateCard v-for="mate in favoriteMates" :key="mate.id" :mate="mate" />
+            </div>
+          </section>
+          <section v-if="(favoriteFilter === 'all' || favoriteFilter === 'posts') && favoritePosts.length" class="ui-stack" style="gap: 12px">
+            <h3 style="margin: 0; font-size: 16px">收藏的同好交流</h3>
+            <div class="discussion-list">
+              <PostCard v-for="post in favoritePosts" :key="post.id" :post="post" compact />
+            </div>
+          </section>
+          <EmptyState
+            v-if="(favoriteFilter === 'posts' && !favoritePosts.length) || (favoriteFilter === 'mates' && !favoriteMates.length)"
+            :title="favoriteFilter === 'posts' ? '还没有收藏同好交流' : '还没有收藏搭子邀请'"
+            text="遇到感兴趣的内容点一下收藏，方便随时回看。"
+          />
+        </div>
+        <EmptyState v-else title="还没有收藏内容" text="逛逛同好交流或搭子广场，遇到感兴趣的邀请点一下收藏吧。">
+          <RouterLink class="button button-small ui-inline" to="/mates">逛逛搭子广场</RouterLink>
+        </EmptyState>
       </template>
 
       <form v-if="activeTab === 'edit' && auth.state.user" class="profile-edit-card stack-form ui-panel ui-stack" @submit.prevent="saveProfile">

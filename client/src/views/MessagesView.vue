@@ -436,7 +436,7 @@ onBeforeUnmount(() => {
           <button class="chat-back" @click="backToList"><ArrowLeft :size="20" /></button>
           <Avatar :user="selected.otherUser" :size="38" />
           <div>
-            <strong>{{ selected.otherUser.nickname }}</strong>
+            <RouterLink :to="`/users/${selected.otherUser.id}`"><strong>{{ selected.otherUser.nickname }}</strong></RouterLink>
             <span class="ui-ellipsis">{{ selected.postTitle }}</span>
           </div>
           <span class="online-dot ui-inline">实时消息</span>

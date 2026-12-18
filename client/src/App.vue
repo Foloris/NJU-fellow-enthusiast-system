@@ -1,16 +1,29 @@
 <script setup lang="ts">
 import { Compass, Home, LogIn, MessageCircle, UserRound, Users } from "lucide-vue-next";
-import { computed, watch } from "vue";
+import { computed, onBeforeUnmount, watch } from "vue";
 import { useRoute } from "vue-router";
 import AppHeader from "@/components/AppHeader.vue";
 import AppFooter from "@/components/AppFooter.vue";
 import ToastHost from "@/components/ToastHost.vue";
 import { auth } from "@/stores/auth";
-import { notifications, refreshNotifications } from "@/stores/notifications";
+import {
+  disconnectNotifications,
+  notifications,
+  refreshNotifications,
+  syncNotificationStream,
+} from "@/stores/notifications";
 
 const route = useRoute();
 const chapter = computed(() =>
   /-(new|edit)$/.test(String(route.name)) ? "editor" : route.path.split("/")[1] || "home",
+);
+
+watch(
+  () => auth.state.user?.id,
+  (userId) => {
+    syncNotificationStream(userId);
+  },
+  { immediate: true },
 );
 
 watch(
@@ -20,6 +33,10 @@ watch(
   },
   { immediate: true },
 );
+
+onBeforeUnmount(() => {
+  disconnectNotifications();
+});
 </script>
 
 <template>

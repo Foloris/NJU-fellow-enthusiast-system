@@ -55,6 +55,20 @@ function sendEmailCode(email: string) {
   });
 }
 
+function sendPasswordResetCode(email: string) {
+  return api<EmailCodeResult>("/api/auth/password-reset/code", {
+    method: "POST",
+    body: JSON.stringify({ email }),
+  });
+}
+
+function resetPassword(email: string, emailCode: string, newPassword: string) {
+  return api<{ message: string }>("/api/auth/password-reset/confirm", {
+    method: "POST",
+    body: JSON.stringify({ email, emailCode, newPassword }),
+  });
+}
+
 async function logout() {
   await api("/api/auth/logout", { method: "POST" });
   state.user = null;
@@ -73,6 +87,8 @@ export const auth = {
   register,
   registrationConfig,
   sendEmailCode,
+  sendPasswordResetCode,
+  resetPassword,
   logout,
   updateUser,
 };

@@ -61,6 +61,8 @@ func validateMate(in *model.MateInput) error {
 	nullEmpty(&in.ImageURL)
 	nullEmpty(&in.Location)
 	nullEmpty(&in.Campus)
+	nullEmpty(&in.EventStartAt)
+	nullEmpty(&in.EventEndAt)
 	nullEmpty(&in.Deadline)
 	nullEmpty(&in.Notes)
 	nullEmpty(&in.TeamNotice)
@@ -70,15 +72,37 @@ func validateMate(in *model.MateInput) error {
 	if in.Capacity < 1 || in.Capacity > 20 {
 		return fail(400, "招募人数应在1—20人之间")
 	}
-	if in.Campus != nil && !contains(*in.Campus, "仙林", "鼓楼", "浦口", "苏州", "线上") {
-		return fail(400, "请选择有效的校区")
+	if in.Campus != nil && !contains(*in.Campus, "仙林", "鼓楼", "浦口", "苏州", "校外", "线上") {
+		return fail(400, "请选择有效的活动地点")
 	}
-	if in.Deadline != nil {
-		if _, err := time.Parse(time.RFC3339, *in.Deadline); err != nil {
-			if _, err2 := time.Parse("2006-01-02T15:04", *in.Deadline); err2 != nil {
-				return fail(400, "截止时间格式不正确")
-			}
+	parseTime := func(raw *string, msg string) (*time.Time, error) {
+		if raw == nil {
+			return nil, nil
 		}
+		if t, err := time.Parse(time.RFC3339, *raw); err == nil {
+			u := t.UTC()
+			return &u, nil
+		}
+		cst := time.FixedZone("CST", 8*3600)
+		if t, err := time.ParseInLocation("2006-01-02T15:04", *raw, cst); err == nil {
+			u := t.UTC()
+			return &u, nil
+		}
+		return nil, fail(400, msg)
+	}
+	startT, err := parseTime(in.EventStartAt, "活动开始时间格式不正确")
+	if err != nil {
+		return err
+	}
+	endT, err := parseTime(in.EventEndAt, "活动结束时间格式不正确")
+	if err != nil {
+		return err
+	}
+	if startT != nil && endT != nil && !endT.After(*startT) {
+		return fail(400, "活动结束时间必须晚于开始时间")
+	}
+	if _, err := parseTime(in.Deadline, "截止时间格式不正确"); err != nil {
+		return err
 	}
 	if !length(in.Title, 4, 100) || !length(in.Details, 10, 10000) {
 		return fail(400, "标题应为4—100个字符，详细说明应为10—10000个字符")

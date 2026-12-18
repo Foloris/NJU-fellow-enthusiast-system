@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
   ArrowLeft,
@@ -30,6 +30,52 @@ const commentText = ref("");
 const reportOpen = ref(false);
 const sendingComment = ref(false);
 
+const replying = ref<number | null>(null);
+const replyText = ref("");
+const liking = ref(new Set<number>());
+
+// Comments arrive in ID order. Keep replies in chronological order under the first visible ancestor.
+const threads = computed(() => {
+  const roots = new Map<number, Comment[]>();
+  const byId = new Map<number, Comment>();
+  const result: Comment[][] = [];
+  for (const comment of comments.value) {
+    const thread = roots.get(comment.parentId ?? 0) ?? [];
+    if (!thread.length) result.push(thread);
+    thread.push(comment);
+    roots.set(comment.id, thread);
+    byId.set(comment.id, comment);
+  }
+  return result.flatMap(group => group.map(comment => ({
+    comment, parent: byId.get(comment.parentId ?? 0),
+  })));
+});
+
+async function reply(id: number) {
+  if (!requireLogin()) return;
+  if (replying.value !== id && replyText.value.trim() && !window.confirm("放弃正在编辑的回复吗？")) return;
+  replying.value = replying.value === id ? null : id;
+  replyText.value = "";
+  await nextTick();
+  document.getElementById("reply-input")?.focus();
+}
+
+async function likeComment(comment: Comment) {
+  if (!requireLogin() || liking.value.has(comment.id)) return;
+  liking.value.add(comment.id);
+  try {
+    const data = await api<{ active: boolean; count: number }>(
+      `/api/exchange/comments/${comment.id}/like`, { method: "POST" },
+    );
+    comment.liked = data.active;
+    comment.likeCount = data.count;
+  } catch (error) {
+    notify(error instanceof Error ? error.message : "点赞失败", "error");
+  } finally {
+    liking.value.delete(comment.id);
+  }
+}
+
 const canManage = computed(
   () =>
     post.value?.author.id === auth.state.user?.id ||
@@ -37,6 +83,8 @@ const canManage = computed(
 );
 
 async function load() {
+  replying.value = null;
+  replyText.value = commentText.value = "";
   loading.value = true;
   try {
     const data = await api<{ post: ExchangePost; comments: Comment[] }>(
@@ -49,6 +97,8 @@ async function load() {
     router.replace("/exchange");
   } finally {
     loading.value = false;
+    await nextTick();
+    if (route.hash) document.getElementById(route.hash.slice(1))?.scrollIntoView({ block: "center" });
   }
 }
 
@@ -87,21 +137,27 @@ async function toggleFavorite() {
   }
 }
 
-async function addComment() {
-  if (!requireLogin() || !post.value || !commentText.value.trim()) return;
+async function addComment(parentId: number | null = null) {
+  const content = (parentId ? replyText : commentText).value.trim();
+  if (!requireLogin() || !post.value || sendingComment.value || !content) return;
   sendingComment.value = true;
   try {
     const data = await api<{ comment: Comment }>(
       `/api/exchange/posts/${post.value.id}/comments`,
       {
         method: "POST",
-        body: JSON.stringify({ content: commentText.value }),
+        body: JSON.stringify({ content, parentId }),
       },
     );
     comments.value.push(data.comment);
     post.value.commentCount += 1;
-    commentText.value = "";
-    notify("评论已发布");
+    if (parentId) {
+      replying.value = null;
+      replyText.value = "";
+    } else commentText.value = "";
+    notify(parentId ? "回复已发布" : "评论已发布");
+    await nextTick();
+    document.getElementById(`comment-${data.comment.id}`)?.scrollIntoView({ block: "nearest" });
   } catch (error) {
     notify(error instanceof Error ? error.message : "评论失败", "error");
   } finally {
@@ -114,6 +170,7 @@ async function removeComment(comment: Comment) {
   try {
     await api(`/api/exchange/comments/${comment.id}`, { method: "DELETE" });
     comments.value = comments.value.filter((item) => item.id !== comment.id);
+    if (replying.value === comment.id) { replying.value = null; replyText.value = ""; }
     if (post.value) post.value.commentCount -= 1;
     notify("评论已删除");
   } catch (error) {
@@ -147,6 +204,9 @@ function openReport() {
 }
 
 watch(() => route.params.id, load);
+watch(() => route.hash, (hash) => {
+  if (/^#comment-\d+$/.test(hash) && !document.getElementById(hash.slice(1))) void load();
+});
 onMounted(load);
 </script>
 
@@ -206,7 +266,7 @@ onMounted(load);
             <h2><MessageCircle :size="20" /> {{ comments.length }} 条评论</h2>
           </div>
         </div>
-        <form v-if="auth.state.user" class="comment-composer ui-panel" @submit.prevent="addComment">
+        <form v-if="auth.state.user" class="comment-composer ui-panel" @submit.prevent="addComment()">
           <Avatar :user="auth.state.user" :size="36" />
           <textarea
             v-model="commentText"
@@ -223,11 +283,12 @@ onMounted(load);
         </RouterLink>
 
         <div v-if="comments.length" class="comment-list">
-          <article v-for="comment in comments" :key="comment.id" class="comment-item">
+          <article v-for="{ comment, parent } in threads" :key="comment.id" :id="`comment-${comment.id}`"
+            class="comment-item" :class="{ nested: parent }">
             <Avatar :user="comment.author" :size="36" />
             <div>
               <div class="comment-head ui-row">
-                <strong>{{ comment.author.nickname }}</strong>
+                <RouterLink :to="`/users/${comment.author.id}`"><strong>{{ comment.author.nickname }}</strong></RouterLink>
                 <span>{{ formatDateTime(comment.createdAt) }}</span>
                 <button
                   v-if="comment.author.id === auth.state.user?.id || auth.state.user?.role === 'admin'"
@@ -237,7 +298,21 @@ onMounted(load);
                   删除
                 </button>
               </div>
-              <p>{{ comment.content }}</p>
+              <p><span v-if="parent" class="recipient">回复 @{{ parent.author.nickname }}　</span>{{ comment.content }}</p>
+              <div class="comment-tools ui-row">
+                <button :aria-pressed="comment.liked" :aria-label="comment.liked ? '取消评论点赞' : '点赞评论'"
+                  :disabled="liking.has(comment.id)" @click="likeComment(comment)">
+                  <Heart :size="15" :fill="comment.liked ? 'currentColor' : 'none'" /> {{ comment.likeCount || "赞" }}
+                </button>
+                <button :disabled="sendingComment" @click="reply(comment.id)">
+                  {{ replying === comment.id ? "取消回复" : "回复" }}
+                </button>
+              </div>
+              <form v-if="replying === comment.id" class="inline-reply" @submit.prevent="addComment(comment.id)">
+                <textarea id="reply-input" v-model="replyText" rows="2" maxlength="500" :disabled="sendingComment"
+                  :placeholder="`回复 @${comment.author.nickname}`" aria-label="回复内容" />
+                <button class="button button-small" :disabled="sendingComment || !replyText.trim()">发送回复</button>
+              </form>
             </div>
           </article>
         </div>
@@ -254,3 +329,18 @@ onMounted(load);
   </div>
 </template>
 
+
+<style scoped>
+.comment-item { scroll-margin-top: 96px; }
+.comment-item:target { background: var(--primary-pale); }
+.comment-item.nested { margin-left: clamp(16px,5vw,48px); padding-block: 12px; }
+.comment-item > div { min-width: 0; overflow-wrap: anywhere; }
+.comment-head { flex-wrap: wrap; }
+.comment-item p { white-space: pre-wrap; line-height: 1.7; font-size: 14px; }
+.comment-tools { gap: 16px; margin-top: 4px; }
+.comment-tools button { display: inline-flex; gap: 5px; align-items: center; background: none; border: 0; padding: 8px 0; font-size: 13px; color: var(--muted); cursor: pointer; }
+.comment-tools button:is(:hover,[aria-pressed=true]), .recipient { color: var(--primary); }
+.inline-reply { display: grid; gap: 8px; margin-top: 6px; }
+.inline-reply textarea { min-width: 0; width: 100%; resize: vertical; }
+.inline-reply button { justify-self: end; }
+</style>

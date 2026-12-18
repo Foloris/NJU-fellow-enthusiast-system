@@ -22,13 +22,12 @@ type Channel = (typeof channels)[number]["id"];
 
 const search = ref("");
 const selected = ref<Channel>();
-const posts = ref<ExchangePost[]>([]);
+const photos = ref<ExchangePost[]>([]);
+const notes = ref<ExchangePost[]>([]);
 const mates = ref<MatePost[]>([]);
+const recommended = ref(true);
 const loading = ref(true);
-const exchangeError = ref(false);
-const matesError = ref(false);
-const photos = computed(() => posts.value.filter(post => post.imageUrl?.trim()));
-const notes = computed(() => posts.value.filter(post => !post.imageUrl?.trim()));
+const errors = ref<Record<Channel, boolean>>({ photos: false, notes: false, mates: false });
 const channel = computed<Channel>(() => {
   if (selected.value) return selected.value;
   if (photos.value.length) return "photos";
@@ -36,18 +35,24 @@ const channel = computed<Channel>(() => {
   return mates.value.length ? "mates" : "photos";
 });
 const visiblePosts = computed(() => channel.value === "photos" ? photos.value : notes.value);
-const hasError = computed(() => channel.value === "mates" ? matesError.value : exchangeError.value);
+const hasError = computed(() => errors.value[channel.value]);
 
 async function loadHome() {
   loading.value = true;
-  const [exchange, invitations] = await Promise.allSettled([
-    api<Paginated<ExchangePost>>("/api/exchange/posts?pageSize=8"),
-    api<Paginated<MatePost>>("/api/mates?pageSize=8"),
+  const sort = auth.state.user && recommended.value ? "&recommended=true" : "";
+  const [images, discussions, invitations] = await Promise.allSettled([
+    api<Paginated<ExchangePost>>("/api/exchange/posts?pageSize=8&media=photos" + sort),
+    api<Paginated<ExchangePost>>("/api/exchange/posts?pageSize=8&media=notes" + sort),
+    api<Paginated<MatePost>>("/api/mates?pageSize=8" + sort),
   ]);
-  exchangeError.value = exchange.status === "rejected";
-  matesError.value = invitations.status === "rejected";
-  if (exchange.status === "fulfilled") posts.value = exchange.value.items;
-  if (invitations.status === "fulfilled") mates.value = invitations.value.items;
+  errors.value = {
+    photos: images.status === "rejected",
+    notes: discussions.status === "rejected",
+    mates: invitations.status === "rejected",
+  };
+  photos.value = images.status === "fulfilled" ? images.value.items : [];
+  notes.value = discussions.status === "fulfilled" ? discussions.value.items : [];
+  mates.value = invitations.status === "fulfilled" ? invitations.value.items : [];
   loading.value = false;
 }
 
@@ -91,6 +96,11 @@ onMounted(loadHome);
           </button>
         </div>
       </header>
+      <div v-if="auth.state.user" class="feed-sort ui-wrap">
+        <button v-for="item in [true, false]" :key="String(item)" :aria-pressed="recommended === item"
+          :disabled="loading" @click="recommended = item; loadHome()">{{ item ? "兴趣优先" : "最新发布" }}</button>
+        <RouterLink to="/profile#interests">设置兴趣 <ArrowRight :size="14" /></RouterLink>
+      </div>
       <div id="discovery-results" :aria-busy="loading">
         <LoadingBlock v-if="loading" :variant="channel === 'notes' ? 'inline' : 'grid'" />
         <EmptyState v-else-if="hasError" title="这个栏目暂时无法加载" text="请检查网络连接后重试。">
@@ -113,3 +123,10 @@ onMounted(loadHome);
     </section>
   </div>
 </template>
+
+<style scoped>
+.feed-sort { align-items: center; gap: 14px; margin: 0 0 18px; color: var(--muted); font-size: 14px; }
+.feed-sort button { color: inherit; background: none; border: 0; cursor: pointer; padding: 6px 0; }
+.feed-sort button[aria-pressed=true] { color: var(--primary); font-weight: 700; }
+.feed-sort a { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
+</style>

@@ -28,6 +28,14 @@ func NewSMTP(c config.Config) *SMTP {
 }
 
 func (s *SMTP) SendVerification(ctx context.Context, to, code string) error {
+	return s.sendCode(ctx, to, code, "搭个伴 · 校园邮箱验证码", "你的注册验证码是：%s\r\n\r\n验证码有效时间为60秒，仅用于本次校园邮箱注册。\r\n如果不是你本人操作，请忽略此邮件。\r\n")
+}
+
+func (s *SMTP) SendPasswordReset(ctx context.Context, to, code string) error {
+	return s.sendCode(ctx, to, code, "搭个伴 · 重置密码验证码", "你正在申请重置登录密码，验证码是：%s\r\n\r\n验证码有效时间为5分钟，仅用于本次密码重置。\r\n如果不是你本人操作，请忽略此邮件并注意账号安全。\r\n")
+}
+
+func (s *SMTP) sendCode(ctx context.Context, to, code, subject, bodyTemplate string) error {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	connection, err := (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "tcp", net.JoinHostPort(s.host, s.port))
@@ -82,7 +90,7 @@ func (s *SMTP) SendVerification(ctx context.Context, to, code string) error {
 	if err != nil {
 		return err
 	}
-	message, err := verificationMessage(from.String(), to, code)
+	message, err := codeMessage(from.String(), to, code, subject, bodyTemplate)
 	if err != nil {
 		writer.Close()
 		return err
@@ -99,15 +107,15 @@ func (s *SMTP) SendVerification(ctx context.Context, to, code string) error {
 	return nil
 }
 
-func verificationMessage(from, to, code string) ([]byte, error) {
+func codeMessage(from, to, code, subject, bodyTemplate string) ([]byte, error) {
 	var nonce [16]byte
 	if _, err := rand.Read(nonce[:]); err != nil {
 		return nil, err
 	}
 	var message bytes.Buffer
-	fmt.Fprintf(&message, "From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%s@campus-fellow>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n", from, to, mime.QEncoding.Encode("UTF-8", "搭个伴 · 校园邮箱验证码"), time.Now().UTC().Format(time.RFC1123Z), hex.EncodeToString(nonce[:]))
+	fmt.Fprintf(&message, "From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%s@campus-fellow>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n", from, to, mime.QEncoding.Encode("UTF-8", subject), time.Now().UTC().Format(time.RFC1123Z), hex.EncodeToString(nonce[:]))
 	writer := quotedprintable.NewWriter(&message)
-	if _, err := fmt.Fprintf(writer, "你的注册验证码是：%s\r\n\r\n验证码有效时间为60秒，仅用于本次校园邮箱注册。\r\n如果不是你本人操作，请忽略此邮件。\r\n", code); err != nil {
+	if _, err := fmt.Fprintf(writer, bodyTemplate, code); err != nil {
 		return nil, err
 	}
 	if err := writer.Close(); err != nil {

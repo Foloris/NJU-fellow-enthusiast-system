@@ -1,10 +1,18 @@
 <script setup lang="ts">
-import { Clock3, MapPin, Users } from "lucide-vue-next";
+import { computed } from "vue";
+import { Bookmark, Clock3, MapPin, Users } from "lucide-vue-next";
 import Avatar from "./Avatar.vue";
 import type { MatePost } from "@/types";
-import { relativeTime } from "@/utils/date";
+import { formatDateTime, relativeTime } from "@/utils/date";
 
-defineProps<{ mate: MatePost }>();
+const props = defineProps<{ mate: MatePost }>();
+
+const statusLabel = computed(() => {
+  if (props.mate.isCancelled) return "已取消";
+  if (props.mate.isEnded) return "已结束";
+  if (props.mate.isClosed) return "已满/截止";
+  return `${props.mate.acceptedCount}/${props.mate.capacity} 人`;
+});
 </script>
 
 <template>
@@ -16,7 +24,7 @@ defineProps<{ mate: MatePost }>();
           <span v-for="tag in mate.tags" :key="tag" class="tag ui-inline">{{ tag }}</span>
         </div>
         <span class="status-pill" :class="mate.isClosed ? 'closed-pill' : 'open-pill'">
-          {{ mate.isClosed ? "已满/结束" : `${mate.acceptedCount}/${mate.capacity} 人` }}
+          {{ statusLabel }}
         </span>
       </div>
       <h3>{{ mate.title }}</h3>
@@ -25,7 +33,11 @@ defineProps<{ mate: MatePost }>();
         <span v-if="mate.location">
           <MapPin :size="15" /> {{ mate.location }}
         </span>
-        <span><Clock3 :size="15" /> {{ mate.duration }}</span>
+        <span>
+          <Clock3 :size="15" />
+          <template v-if="mate.isLongTerm">长期 · {{ mate.duration }}</template>
+          <template v-else>{{ mate.eventStartAt ? `${formatDateTime(mate.eventStartAt)} · ${mate.duration}` : mate.duration }}</template>
+        </span>
       </div>
     </RouterLink>
     <div class="mate-card-footer ui-between">
@@ -36,10 +48,14 @@ defineProps<{ mate: MatePost }>();
           <small>{{ relativeTime(mate.createdAt) }}</small>
         </div>
       </RouterLink>
-      <span class="application-count ui-inline">
-        <Users :size="15" /> {{ mate.applicationCount }} 人申请
-      </span>
+      <div class="ui-row" style="gap: 10px">
+        <span v-if="mate.favoriteCount > 0" class="application-count ui-inline" title="收藏人数">
+          <Bookmark :size="14" /> {{ mate.favoriteCount }}
+        </span>
+        <span class="application-count ui-inline">
+          <Users :size="15" /> {{ mate.applicationCount }} 人申请
+        </span>
+      </div>
     </div>
   </article>
 </template>
-

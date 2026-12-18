@@ -2,6 +2,8 @@
 import { onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ArrowLeft } from "lucide-vue-next";
+import { auth } from "@/stores/auth";
+import { refreshNotifications, loadNotifications } from "@/stores/notifications";
 import { api } from "@/api";
 import { notify } from "@/stores/toast";
 import type { PublicProfile } from "@/types";
@@ -16,6 +18,28 @@ const route = useRoute();
 const router = useRouter();
 const loading = ref(true);
 const profile = ref<PublicProfile | null>(null);
+const busy = ref(false);
+async function restrict(kind: "block" | "mute") {
+  if (!profile.value || busy.value) return;
+  const message = kind === "block"
+    ? "拉黑后，双方将无法查看彼此的主页、帖子和会话，也无法申请对方的搭子。"
+    : "屏蔽后，列表和评论区将隐藏对方的内容，私信不受影响。";
+  if (!window.confirm(message + "可在个人中心解除。确定继续吗？")) return;
+  busy.value = true;
+  try {
+    await api(`/api/me/restrictions/${profile.value.user.id}`, {
+      method: "PUT", body: JSON.stringify({ kind }),
+    });
+    notify(kind === "block" ? "已拉黑" : "已屏蔽");
+    void refreshNotifications();
+    void loadNotifications();
+    await router.replace("/");
+  } catch (error) {
+    notify(error instanceof Error ? error.message : "操作失败", "error");
+  } finally {
+    busy.value = false;
+  }
+}
 const activeTab = ref<"posts" | "mates">("posts");
 
 async function load() {
@@ -53,6 +77,10 @@ onMounted(load);
             <h1>{{ profile.user.nickname }}</h1>
             <p>@{{ profile.user.username }} · {{ profile.bio || "这位同学很神秘，还没有写简介" }}</p>
             <small class="muted">加入于 {{ formatDateTime(profile.createdAt) }}</small>
+            <div v-if="auth.state.user && auth.state.user.id !== profile.user.id" class="ui-wrap restriction-actions">
+              <button class="button secondary button-small" :disabled="busy" @click="restrict('mute')">屏蔽内容</button>
+              <button class="button secondary button-small danger-text" :disabled="busy" @click="restrict('block')">拉黑</button>
+            </div>
           </div>
         </div>
         <div class="public-profile-stats ui-row">
@@ -106,3 +134,7 @@ onMounted(load);
     </template>
   </div>
 </template>
+
+<style scoped>
+.restriction-actions { gap: 8px; margin-top: 12px; }
+</style>

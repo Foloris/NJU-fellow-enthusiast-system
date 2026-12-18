@@ -40,7 +40,11 @@ func (s *Service) PublicProfile(ctx context.Context, viewer model.User, targetID
 	if err != nil {
 		return model.PublicProfile{}, missing(err, "用户不存在")
 	}
-	if target.Status == "banned" {
+	visible, err := s.Repo.CanSee(ctx, viewer.ID, targetID, false)
+	if err != nil {
+		return model.PublicProfile{}, err
+	}
+	if !visible || target.Status == "banned" {
 		return model.PublicProfile{}, fail(404, "该用户主页暂不可见")
 	}
 	exchanges, mates, err := s.Repo.UserCounts(ctx, targetID)

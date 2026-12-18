@@ -3,10 +3,13 @@ import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
   ArrowLeft,
+  Ban,
+  Bookmark,
   Check,
   Clock3,
   Flag,
   GraduationCap,
+  LogOut,
   MapPin,
   Users,
   LockKeyhole,
@@ -43,6 +46,11 @@ const noticeDraft = ref("");
 const savingNotice = ref(false);
 const togglingClose = ref(false);
 const withdrawing = ref(false);
+const leaving = ref(false);
+const favoriting = ref(false);
+const cancelOpen = ref(false);
+const cancelReason = ref("");
+const cancelling = ref(false);
 
 const canManage = computed(
   () =>
@@ -56,8 +64,16 @@ const canApply = computed(
     !mate.value.isOwner &&
     mate.value.status === "published" &&
     !mate.value.isClosed &&
-    !mate.value.myApplicationStatus,
+    !mate.value.isCancelled &&
+    (!mate.value.myApplicationStatus || mate.value.myApplicationStatus === "left"),
 );
+const statusText = computed(() => {
+  if (!mate.value) return "";
+  if (mate.value.isCancelled) return "活动已取消";
+  if (mate.value.isEnded) return "活动已结束";
+  if (mate.value.isClosed) return "已满员/已截止";
+  return "招募中";
+});
 
 async function load() {
   loading.value = true;
@@ -203,6 +219,64 @@ async function withdrawMyApplication() {
   }
 }
 
+async function leaveMate() {
+  if (!mate.value || leaving.value) return;
+  if (!window.confirm("确定退出这个活动吗？退出后将自动释放 1 个招募名额。")) return;
+  leaving.value = true;
+  try {
+    await api(`/api/mates/${mate.value.id}/leave`, { method: "POST" });
+    notify("已退出活动，名额已释放");
+    void refreshNotifications();
+    await load();
+  } catch (error) {
+    notify(error instanceof Error ? error.message : "退出失败", "error");
+  } finally {
+    leaving.value = false;
+  }
+}
+
+async function confirmCancelMate() {
+  if (!mate.value || cancelling.value) return;
+  cancelling.value = true;
+  try {
+    await api(`/api/mates/${mate.value.id}/cancel`, {
+      method: "POST",
+      body: JSON.stringify({ reason: cancelReason.value.trim() || null }),
+    });
+    cancelOpen.value = false;
+    cancelReason.value = "";
+    notify("活动已取消，并通知已加入和待审核的同学");
+    await load();
+  } catch (error) {
+    notify(error instanceof Error ? error.message : "取消失败", "error");
+  } finally {
+    cancelling.value = false;
+  }
+}
+
+async function toggleFavorite() {
+  if (!mate.value) return;
+  if (!auth.state.user) {
+    router.push({ name: "login", query: { redirect: route.fullPath } });
+    return;
+  }
+  if (favoriting.value) return;
+  favoriting.value = true;
+  try {
+    const res = await api<{ active: boolean; count: number }>(
+      `/api/mates/${mate.value.id}/favorite`,
+      { method: "POST" },
+    );
+    mate.value.favorited = res.active;
+    mate.value.favoriteCount = res.count;
+    notify(res.active ? "已加入我的收藏" : "已取消收藏");
+  } catch (error) {
+    notify(error instanceof Error ? error.message : "操作失败", "error");
+  } finally {
+    favoriting.value = false;
+  }
+}
+
 async function removeMate() {
   if (!mate.value || !window.confirm("删除后无法恢复，确定删除这个搭子邀请吗？")) return;
   try {
@@ -238,28 +312,53 @@ onMounted(load);
             <div class="tag-row ui-wrap">
               <span v-for="tag in mate.tags" :key="tag" class="tag ui-inline">{{ tag }}</span>
               <span v-if="mate.status === 'published'" class="status-pill ui-inline" :class="mate.isClosed ? 'closed-pill' : 'open-pill'">
-                {{ mate.isClosed ? "已结束" : "招募中" }}
+                {{ statusText }}
               </span>
               <span v-if="mate.status === 'removed'" class="status-pill removed ui-inline">已下架</span>
             </div>
             <h1>{{ mate.title }}</h1>
-            <RouterLink :to="`/users/${mate.author.id}`" class="mate-author-line author-link ui-row">
-              <Avatar :user="mate.author" :size="42" />
-              <div>
-                <strong>{{ mate.author.nickname }}</strong>
-                <span>@{{ mate.author.username }} · 发布于 {{ formatDateTime(mate.createdAt) }}</span>
-              </div>
-            </RouterLink>
+            <div class="ui-between" style="flex-wrap: wrap; gap: 12px">
+              <RouterLink :to="`/users/${mate.author.id}`" class="mate-author-line author-link ui-row">
+                <Avatar :user="mate.author" :size="42" />
+                <div>
+                  <strong>{{ mate.author.nickname }}</strong>
+                  <span>@{{ mate.author.username }} · 发布于 {{ formatDateTime(mate.createdAt) }}</span>
+                </div>
+              </RouterLink>
+              <button
+                type="button"
+                class="button secondary button-small ui-inline"
+                :class="{ active: mate.favorited }"
+                :disabled="favoriting"
+                @click="toggleFavorite"
+              >
+                <Bookmark :size="15" />
+                {{ mate.favorited ? "已收藏" : "收藏" }} ({{ mate.favoriteCount }})
+              </button>
+            </div>
           </header>
+
+          <section v-if="mate.isCancelled" class="mate-cancelled-banner" role="alert">
+            <strong>该搭子活动已被发起人取消</strong>
+            <p v-if="mate.cancelReason">取消说明：{{ mate.cancelReason }}</p>
+            <p v-else>发起人未填写具体原因，可关注发起人其他招募或私信联系。</p>
+          </section>
 
           <dl class="mate-facts" aria-label="同行资料">
             <div>
-              <dt><GraduationCap :size="17" />校区</dt>
+              <dt><GraduationCap :size="17" />地点类型</dt>
               <dd>{{ mate.campus || "未限定" }}</dd>
             </div>
             <div>
               <dt><Clock3 :size="17" />活动时间</dt>
-              <dd>{{ mate.duration }}</dd>
+              <dd>
+                <template v-if="mate.eventStartAt">
+                  {{ formatDateTime(mate.eventStartAt) }}
+                  <template v-if="mate.eventEndAt"> — {{ formatDateTime(mate.eventEndAt) }}</template>
+                  <small style="display: block">{{ mate.isLongTerm ? `长期 · ${mate.duration}` : mate.duration }}</small>
+                </template>
+                <template v-else>{{ mate.isLongTerm ? `长期 · ${mate.duration}` : mate.duration }}</template>
+              </dd>
             </div>
             <div>
               <dt><MapPin :size="17" />见面地点</dt>
@@ -340,7 +439,7 @@ onMounted(load);
           <template v-if="mate.isOwner || auth.state.user?.role === 'admin'">
             <p>只有你同意后，申请人才会进入私聊并看到联系方式与集合公告。</p>
             <button
-              v-if="mate.isOwner"
+              v-if="mate.isOwner && !mate.isCancelled && !mate.isEnded"
               type="button"
               class="button full-button ui-inline"
               :class="mate.closedAt ? '' : 'secondary'"
@@ -349,12 +448,24 @@ onMounted(load);
             >
               {{ mate.closedAt ? "重新开放招募" : "已找到搭子 / 结束招募" }}
             </button>
+            <button
+              v-if="mate.isOwner && !mate.isCancelled && !mate.isEnded"
+              type="button"
+              class="button secondary full-button ui-inline"
+              @click="cancelOpen = true"
+            >
+              <Ban :size="16" /> 取消活动
+            </button>
             <RouterLink class="button secondary full-button ui-inline" :to="`/mates/${mate.id}/edit`">
               <Pencil :size="16" /> 编辑邀请
             </RouterLink>
             <button class="button secondary full-button danger-text ui-inline" @click="removeMate">
               <Trash2 :size="16" /> 删除邀请
             </button>
+          </template>
+          <template v-else-if="mate.isCancelled">
+            <span class="status-callout ui-row"><Ban :size="20" /> 活动已取消</span>
+            <p>{{ mate.cancelReason ? `取消原因：${mate.cancelReason}` : "发起人已取消这次活动，已发送站内通知。" }}</p>
           </template>
           <template v-else-if="mate.myApplicationStatus === 'accepted'">
             <span class="status-callout success ui-row"><UserCheck :size="20" /> 申请已通过</span>
@@ -366,6 +477,15 @@ onMounted(load);
             >
               <MessageCircle :size="17" /> 前往私信
             </RouterLink>
+            <button
+              v-if="!mate.isEnded"
+              type="button"
+              class="button secondary full-button ui-inline"
+              :disabled="leaving"
+              @click="leaveMate"
+            >
+              <LogOut :size="16" /> {{ leaving ? "退出中…" : "退出活动（释放名额）" }}
+            </button>
           </template>
           <template v-else-if="mate.myApplicationStatus === 'pending'">
             <span class="status-callout pending ui-row"><Clock3 :size="20" /> 等待发布者回应</span>
@@ -384,14 +504,16 @@ onMounted(load);
             <p>发布者没有接受这次申请，可以继续看看其他邀请。</p>
           </template>
           <template v-else-if="mate.isClosed || mate.status !== 'published'">
-            <span class="status-callout ui-row"><Clock3 :size="20" /> 招募已满或已截止</span>
+            <span class="status-callout ui-row"><Clock3 :size="20" /> {{ mate.isEnded ? "活动已结束" : "招募已满或已截止" }}</span>
             <p>这个搭子邀请已经停止接收新申请，去看看其他招募吧。</p>
           </template>
           <template v-else>
-            <p>用一小段话介绍自己，并说明为什么适合这次活动。发布者会收到你的申请。</p>
+            <p>
+              {{ mate.myApplicationStatus === "left" ? "你此前已退出该活动，如时间重新合适可再次申请同行。" : "用一小段话介绍自己，并说明为什么适合这次活动。发布者会收到你的申请。" }}
+            </p>
             <div class="mate-apply-action">
               <button class="button full-button warm-button ui-inline" @click="openApply">
-                <Send :size="17" /> {{ canApply ? "申请同行" : "登录后申请" }}
+                <Send :size="17" /> {{ canApply ? (mate.myApplicationStatus === "left" ? "重新申请同行" : "申请同行") : "登录后申请" }}
               </button>
             </div>
           </template>
@@ -418,7 +540,15 @@ onMounted(load);
                 <span>@{{ application.applicant.username }}</span>
               </div>
               <span class="status-pill ui-inline" :class="application.status">
-                {{ application.status === "pending" ? "待处理" : application.status === "accepted" ? "已同意" : "已拒绝" }}
+                {{
+                  application.status === "pending"
+                    ? "待处理"
+                    : application.status === "accepted"
+                      ? "已同意"
+                      : application.status === "left"
+                        ? "已退出"
+                        : "已拒绝"
+                }}
               </span>
             </div>
             <p>{{ application.message }}</p>
@@ -471,6 +601,26 @@ onMounted(load);
         </form>
       </Modal>
 
+      <Modal :open="cancelOpen" title="取消这次搭子活动" @close="cancelOpen = false">
+        <form class="stack-form ui-stack" @submit.prevent="confirmCancelMate">
+          <label>
+            <span>取消原因 <small>选填，将同步通知已通过和待审核的同学</small></span>
+            <textarea
+              v-model="cancelReason"
+              rows="4"
+              maxlength="200"
+              placeholder="例如：天气原因改期、临时有事无法前往…"
+            />
+          </label>
+          <div class="ui-row" style="gap: 10px; justify-content: flex-end">
+            <button type="button" class="button secondary" @click="cancelOpen = false">再想想</button>
+            <button class="button warm-button" :disabled="cancelling">
+              {{ cancelling ? "正在取消…" : "确认取消活动" }}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
       <ReportDialog
         :open="reportOpen"
         target-type="mate"
@@ -480,4 +630,25 @@ onMounted(load);
     </template>
   </div>
 </template>
+
+<style scoped>
+.mate-cancelled-banner {
+  margin: 18px 0 6px;
+  padding: 14px 18px;
+  border-radius: var(--radius-small);
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+}
+
+.mate-cancelled-banner strong {
+  display: block;
+  font-size: 14px;
+}
+
+.mate-cancelled-banner p {
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+</style>
 

@@ -8,10 +8,11 @@ import (
 )
 
 type Event struct {
-	Type           string         `json:"type"`
-	ConversationID int64          `json:"conversationId,omitempty"`
-	Message        *model.Message `json:"message,omitempty"`
-	ReaderID       int64          `json:"readerId,omitempty"`
+	Type           string              `json:"type"`
+	ConversationID int64               `json:"conversationId,omitempty"`
+	Message        *model.Message      `json:"message,omitempty"`
+	Notification   *model.Notification `json:"notification,omitempty"`
+	ReaderID       int64               `json:"readerId,omitempty"`
 }
 type Publisher interface {
 	Publish(users []int64, event Event)
