@@ -42,7 +42,7 @@
 }
 
 .admin-stats article > svg {
-  color: var(--primary);
+  color: var(--green);
 }
 
 .admin-stats article.alert {
@@ -91,8 +91,8 @@
 }
 
 .admin-tabs button.active {
-  border-bottom-color: var(--primary);
-  color: var(--primary);
+  border-bottom-color: var(--green);
+  color: var(--green);
 }
 
 .admin-tabs button > span {

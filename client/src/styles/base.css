@@ -1,36 +1,32 @@
 :root {
   color-scheme: light;
-  --bg: #fff;
-  --bg-deep: #f4eff5;
-  --surface: #fff;
-  --surface-muted: #fbf9fc;
-  --ink: #302726;
-  --ink-soft: #52494c;
-  --muted: #6d646a;
-  --line: #e3dce5;
-  --line-dark: #8c7d86;
-  --primary: #6b3277;
-  --primary-dark: #51225c;
-  --primary-pale: #f8f3f9;
-  --primary-soft: #eedff2;
-  --warm: #bd3246;
-  --warm-dark: #922a32;
-  --warm-soft: #faf0ed;
-  --red: #a72c3f;
-  --red-soft: #fbe9ed;
+  --bg: #f4f2ea;
+  --bg-deep: #ebe8dd;
+  --surface: #fffdf8;
+  --surface-muted: #f8f6ef;
+  --ink: #21332c;
+  --ink-soft: #52625a;
+  --muted: #7d877f;
+  --line: #deddd3;
+  --line-dark: #c9c9be;
+  --green: #315f4b;
+  --green-dark: #234638;
+  --green-soft: #dbe8df;
+  --green-pale: #edf4ef;
+  --warm: #df8548;
+  --warm-dark: #bd6632;
+  --warm-soft: #f7e3d2;
+  --red: #a94b43;
+  --red-soft: #f6e2df;
   --blue-soft: #e2e9f3;
-  --enamel-gold: #e6b656;
-  --shadow: 0 12px 30px rgba(71, 48, 54, .12);
-  --shadow-small: 0 2px 14px rgba(71, 48, 54, .05);
-  --radius: 16px;
-  --radius-small: 12px;
-  --radius-control: 8px;
-  --button-height: 44px;
-  --button-small-height: 36px;
+  --shadow: 0 18px 55px rgba(45, 55, 48, 0.09);
+  --shadow-small: 0 8px 26px rgba(45, 55, 48, 0.07);
+  --radius: 24px;
+  --radius-small: 14px;
   --radius-pill: 999px;
   --radius-round: 50%;
-  --sans: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", system-ui, sans-serif;
-  --serif: "Songti SC", "Noto Serif CJK SC", "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
+  --sans: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --serif: "Noto Serif SC", "Songti SC", STSong, serif;
 }
 
 * {
@@ -42,10 +38,6 @@ html {
   background: var(--bg);
 }
 
-@media (min-width: 821px) {
-  html { scrollbar-gutter: stable; }
-}
-
 body {
   margin: 0;
   min-width: 320px;
@@ -54,7 +46,8 @@ body {
   font-family: var(--sans);
   font-size: 15px;
   line-height: 1.65;
-  background: var(--bg);
+  background:
+    #fff;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -94,12 +87,12 @@ p {
 h1,
 h2 {
   font-family: var(--serif);
-  letter-spacing: 0.01em;
+  letter-spacing: -0.025em;
 }
 
 h1 em,
 h2 em {
-  color: var(--primary);
+  color: var(--green);
   font-style: normal;
 }
 
@@ -109,7 +102,7 @@ h2 em {
 }
 
 :focus-visible {
-  outline: 3px solid var(--primary);
+  outline: 3px solid rgba(49, 95, 75, 0.25);
   outline-offset: 2px;
 }
 
@@ -137,4 +130,35 @@ h2 em {
   to {
     transform: rotate(360deg);
   }
+}
+
+/* 校园纸刊配色。页脚和移动底部导航继续使用原有主题。 */
+:root {
+  --campus-purple: #60216c;
+  --robe-red: #ad3039;
+  --enamel-gold: #e6b656;
+}
+html, body { background: #fff; }
+.app-main, .modal-backdrop, .toast-stack {
+  --bg: #fff;
+  --bg-deep: #fff;
+  --surface: #fff;
+  --surface-muted: #fff;
+  --ink: #302726;
+  --ink-soft: #52494c;
+  --muted: #6d646a;
+  --line: #d5cfd3;
+  --line-dark: #8c7d86;
+  --green: var(--campus-purple);
+  --green-dark: #45144e;
+  --green-pale: #f8f3f9;
+  --green-soft: #f2e8f4;
+  --warm: var(--robe-red);
+  --warm-dark: #922a32;
+  --warm-soft: #faf0ed;
+  --radius: 0px;
+  --radius-small: 0px;
+  --shadow: none;
+  --shadow-small: none;
+  color: var(--ink);
 }

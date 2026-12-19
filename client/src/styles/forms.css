@@ -55,7 +55,7 @@ textarea {
 input:focus,
 textarea:focus,
 select:focus {
-  border-color: var(--primary);
+  border-color: var(--green);
   box-shadow: 0 0 0 3px rgba(49, 95, 75, 0.09);
 }
 
@@ -75,7 +75,7 @@ textarea::placeholder {
   margin: 0;
   padding: 11px 13px;
   border-radius: 0;
-  background: var(--primary-pale);
+  background: var(--green-pale);
   color: var(--ink-soft);
   font-size: 11px;
   line-height: 1.7;
@@ -123,8 +123,8 @@ textarea::placeholder {
 }
 
 .upload-placeholder:hover {
-  border-color: var(--primary);
-  background: var(--primary-pale);
+  border-color: var(--green);
+  background: var(--green-pale);
 }
 
 .upload-placeholder span {
@@ -189,9 +189,9 @@ textarea::placeholder {
 }
 
 .tag-options button.selected {
-  border-color: var(--primary);
-  background: var(--primary-soft);
-  color: var(--primary);
+  border-color: var(--green);
+  background: var(--green-soft);
+  color: var(--green);
   font-weight: 600;
 }
 
@@ -257,7 +257,7 @@ textarea::placeholder {
   padding: 0 19px;
   border: 0;
   border-radius: 0;
-  background: var(--primary);
+  background: var(--green);
   color: white;
   font-size: 13px;
   font-weight: 600;

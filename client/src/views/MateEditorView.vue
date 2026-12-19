@@ -23,33 +23,10 @@ const form = reactive({
   details: "",
   imageUrl: null as string | null,
   location: "",
-  campus: "仙林",
-  capacity: 1,
   contact: "",
   duration: "",
-  isLongTerm: false,
-  eventStartAt: "",
-  eventEndAt: "",
-  deadline: "",
   notes: "",
-  teamNotice: "",
 });
-const campusOptions = ["仙林", "鼓楼", "浦口", "苏州", "校外", "线上"];
-
-function toLocalInput(iso: string | null) {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-function toIsoOrNull(localValue: string) {
-  if (!localValue.trim()) return null;
-  const d = new Date(localValue);
-  return Number.isNaN(d.getTime()) ? null : d.toISOString();
-}
-
 async function load() {
   if (!editId.value) return;
   try {
@@ -68,16 +45,9 @@ async function load() {
       details: data.post.details,
       imageUrl: data.post.imageUrl,
       location: data.post.location ?? "",
-      campus: data.post.campus ?? "仙林",
-      capacity: data.post.capacity || 1,
       contact: data.post.contact ?? "",
       duration: data.post.duration,
-      isLongTerm: Boolean(data.post.isLongTerm),
-      eventStartAt: toLocalInput(data.post.eventStartAt),
-      eventEndAt: toLocalInput(data.post.eventEndAt),
-      deadline: toLocalInput(data.post.deadline),
       notes: data.post.notes ?? "",
-      teamNotice: data.post.teamNotice ?? "",
     });
   } catch (error) {
     notify(error instanceof Error ? error.message : "加载失败", "error");
@@ -88,27 +58,13 @@ async function load() {
 }
 
 async function submit() {
-  if (
-    form.eventStartAt &&
-    form.eventEndAt &&
-    new Date(form.eventEndAt).getTime() <= new Date(form.eventStartAt).getTime()
-  ) {
-    notify("活动结束时间必须晚于开始时间", "error");
-    return;
-  }
   submitting.value = true;
   try {
-    const payload = {
-      ...form,
-      eventStartAt: toIsoOrNull(form.eventStartAt),
-      eventEndAt: toIsoOrNull(form.eventEndAt),
-      deadline: toIsoOrNull(form.deadline),
-    };
     const result = await api<{ id?: number }>(
       editId.value ? `/api/mates/${editId.value}` : "/api/mates",
       {
         method: editId.value ? "PATCH" : "POST",
-        body: JSON.stringify(payload),
+        body: JSON.stringify(form),
       },
     );
     notify(editId.value ? "搭子邀请已更新" : "搭子邀请已发布");
@@ -159,48 +115,14 @@ onMounted(load);
 
         <div class="form-grid">
           <label>
-            <span>活动地点类型</span>
-            <select v-model="form.campus">
-              <option v-for="c in campusOptions" :key="c" :value="c">{{ c }}</option>
-            </select>
+            <span>持续时间</span>
+            <input v-model="form.duration" maxlength="100" required placeholder="例如：周六 08:00—15:00" />
           </label>
           <label>
-            <span>招募人数（1—20人）</span>
-            <input v-model.number="form.capacity" type="number" min="1" max="20" required />
+            <span>地点 <small>选填</small></span>
+            <input v-model="form.location" maxlength="100" placeholder="例如：仙林校区图书馆" />
           </label>
         </div>
-
-        <div class="form-grid">
-          <label>
-            <span>活动时间说明</span>
-            <input v-model="form.duration" maxlength="100" required placeholder="例如：周六 08:00—15:00 或 持续四周" />
-          </label>
-          <label>
-            <span>具体地点 <small>选填</small></span>
-            <input v-model="form.location" maxlength="100" placeholder="例如：仙林校区图书馆 / 紫金山" />
-          </label>
-        </div>
-
-        <label class="long-term-toggle">
-          <input v-model="form.isLongTerm" type="checkbox" />
-          <span>这是长期 / 周期性搭子（如持续数周、每周固定练习或自习，可在「长期」分类中展示）</span>
-        </label>
-
-        <div class="form-grid">
-          <label>
-            <span>活动开始时间 <small>选填，支持按今天/近7天/本周末及自选日期筛选</small></span>
-            <input v-model="form.eventStartAt" type="datetime-local" />
-          </label>
-          <label>
-            <span>活动结束时间 <small>选填，到期自动标记已结束</small></span>
-            <input v-model="form.eventEndAt" type="datetime-local" />
-          </label>
-        </div>
-
-        <label>
-          <span>招募截止时间 <small>选填，到期自动停止招募</small></span>
-          <input v-model="form.deadline" type="datetime-local" />
-        </label>
 
         <label>
           <span>联系方式</span>
@@ -211,16 +133,6 @@ onMounted(load);
             placeholder="微信号或手机号，仅在申请通过后向申请人展示"
           />
           <small class="field-help">出于隐私保护，联系方式不会出现在公开列表和详情页。</small>
-        </label>
-
-        <label>
-          <span>成团集合公告 <small>选填，仅已通过成员可见</small></span>
-          <textarea
-            v-model="form.teamNotice"
-            rows="2"
-            maxlength="500"
-            placeholder="例如：周六早 8:20 在方肇周体育馆东门集合，穿浅色衣服"
-          />
         </label>
 
         <label>

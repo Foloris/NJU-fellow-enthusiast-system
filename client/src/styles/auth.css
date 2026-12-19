@@ -60,7 +60,7 @@
   width: min(335px, 100%);
   padding: 16px;
   border: 1px solid var(--line-dark);
-  border-top: 4px solid var(--primary);
+  border-top: 4px solid var(--green);
 }
 .auth-story h1 { margin: 0 0 18px; font-size: 25px; }
 .auth-mascot { width: min(220px, 100%); margin: auto; }

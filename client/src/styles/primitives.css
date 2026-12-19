@@ -69,4 +69,4 @@
   white-space: nowrap;
 }
 
-.ui-card:hover { border-color: var(--primary); }
+.ui-card:hover { border-color: var(--green); }

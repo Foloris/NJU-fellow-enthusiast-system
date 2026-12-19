@@ -101,8 +101,9 @@
     font-size: 30px;
   }
 
-  .mate-facts { gap: 8px; }
-  .mate-facts dd { font-size: 14px; }
+  .mate-info-grid {
+    grid-template-columns: 1fr;
+  }
 
   .mate-apply-panel {
     padding: 22px 19px;

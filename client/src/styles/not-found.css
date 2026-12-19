@@ -6,7 +6,7 @@
 }
 
 .not-found > span {
-  color: var(--primary-soft);
+  color: var(--green-soft);
   font-family: Georgia, serif;
   font-size: 140px;
   font-weight: 700;

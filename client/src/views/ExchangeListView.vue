@@ -5,7 +5,7 @@ import { PenLine } from "lucide-vue-next";
 import { api } from "@/api";
 import { auth } from "@/stores/auth";
 import { notify } from "@/stores/toast";
-import ListingFilters from "@/components/ListingFilters.vue";
+import TagInput from "@/components/TagInput.vue";
 import type { ExchangePost, Paginated } from "@/types";
 import PostCard from "@/components/PostCard.vue";
 import EmptyState from "@/components/EmptyState.vue";
@@ -49,27 +49,30 @@ function changePage(value: number) {
 
 <template>
   <div class="page-shell listing-page">
-    <header class="listing-heading">
-      <div class="listing-heading-copy">
-        <h1>同好交流</h1>
-      </div>
-      <RouterLink class="button ui-inline" :to="auth.state.user ? '/exchange/new' : '/login?redirect=/exchange/new'">
+
+
+    <form class="tag-search-panel" role="search" aria-label="筛选分享" @submit.prevent="applySearch">
+      <div class="search-input-row">
+      <label class="search-keyword"><span>关键词</span><input v-model="q" type="search" placeholder="搜索标题或正文" /></label>
+      <TagInput v-model="tags" />
+      <RouterLink
+        class="search-publish button ui-inline"
+        :to="auth.state.user ? '/exchange/new' : '/login?redirect=/exchange/new'"
+      >
         <PenLine :size="17" /> 写一篇分享
       </RouterLink>
-    </header>
-    <ListingFilters
-      v-model:keyword="q"
-      v-model:tags="tags"
-      label="筛选分享"
-      placeholder="搜索标题或正文"
-      @search="applySearch"
-      @reset="clearFilters"
-    />
+      </div>
+      <div class="search-actions">
+        <button type="submit" class="button">筛选</button>
+        <button type="button" class="button secondary" @click="clearFilters">清空</button>
+        <small>标签支持部分文字匹配，匹配标签越多越靠前。</small>
+      </div>
+    </form>
 
-    <LoadingBlock v-if="loading" variant="grid" />
+    <LoadingBlock v-if="loading" />
     <template v-else>
-      <div v-if="posts.length" class="discussion-list">
-        <PostCard v-for="post in posts" :key="post.id" :post="post" compact />
+      <div v-if="posts.length" class="post-grid exchange-grid">
+        <PostCard v-for="post in posts" :key="post.id" :post="post" />
       </div>
       <EmptyState v-else title="没有找到相关内容" text="换一个关键词，或者分享你的第一篇校园故事。" />
       <PaginationBar

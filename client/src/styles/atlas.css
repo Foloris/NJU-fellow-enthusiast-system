@@ -1,6 +1,7 @@
 /* 校猫图鉴：章节签、物件插画与印章，共用于内容区域。 */
 .app-main {
   --atlas-ink: #473036;
+  --atlas-plum: #65366e;
   --atlas-gold: #efbf66;
   --atlas-line: #c7b9bf;
   --atlas-paper: #fff9eb;
@@ -37,42 +38,12 @@
 .atlas-cover h1 {
   margin: 12px 0;
   color: var(--atlas-ink);
-  font-size: clamp(32px, 4.4vw, 56px);
+  font-size: clamp(34px, 4.6vw, 64px);
   line-height: 1.15;
   letter-spacing: -.04em;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
 }
-.atlas-cover h1 span {
-  color: var(--primary);
-  font-size: clamp(18px, 2vw, 24px);
-  letter-spacing: 0.04em;
-}
-.atlas-hero-search {
-  display: flex;
-  gap: 8px;
-  max-width: 420px;
-  margin-top: 14px;
-}
-.atlas-hero-search input {
-  flex: 1;
-  min-width: 0;
-  padding: 8px 12px;
-  border: 2px solid var(--atlas-ink);
-  background: #fff;
-  color: var(--atlas-ink);
-  font-size: 14px;
-}
-.atlas-hero-search input:focus {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-}
-.atlas-hero-actions {
-  gap: 10px;
-  margin-top: 12px;
-}
-.atlas-cover nav { display: flex; gap: 18px; font-size: 14px; color: var(--primary); }
+.atlas-cover h1 span { color: var(--atlas-plum); }
+.atlas-cover nav { display: flex; gap: 18px; font-size: 14px; color: var(--atlas-plum); }
 .atlas-cover-art {
   position: relative;
   background: url("/images/atlas/campus.svg") no-repeat center bottom / contain;
@@ -105,7 +76,7 @@
 .folio-section header {
   background: #f7edf7;
   border: 1px solid #bca2bf;
-  border-left: 5px solid var(--primary);
+  border-left: 5px solid var(--atlas-plum);
   align-items: center;
   padding: 4px 12px;
 }
@@ -141,7 +112,7 @@
   line-height: 1.25;
   margin: 4px 0 8px;
 }
-.app-main :is(.article-meta, .faq-notes h1, .not-found h1)::before {
+.app-main :is(.article-meta, .mate-detail-main header, .faq-notes h1, .not-found h1)::before {
   content: "";
   display: inline-block;
   vertical-align: middle;
@@ -150,10 +121,11 @@
   margin-right: 8px;
   background: var(--atlas-object) no-repeat center / contain;
 }
-.app-main .article-header { border-bottom: 1px dashed var(--atlas-line); padding-bottom: 15px; }
+.app-main :is(.article-header, .mate-detail-main header) { border-bottom: 1px dashed var(--atlas-line); padding-bottom: 15px; }
+.app-main .tag, .app-main .status-pill { border-bottom: 1px solid currentColor; }
 .app-main :is(.filter-bar, .mate-search-panel, .editor-card, .chat-shell, .admin-panel, .profile-edit-card) {
   border: 1px solid var(--atlas-line);
-  border-top: 3px solid var(--primary);
+  border-top: 3px solid var(--atlas-plum);
 }
 .app-main :is(.conversation-head, .admin-panel-head, .mate-card-footer) { background-color: var(--atlas-paper); }
 .app-main .post-card, .app-main .mate-card { border-color: var(--atlas-line); }
@@ -163,7 +135,7 @@
 .empty-state { border: 1px dashed var(--atlas-line); background: white; }
 .empty-state > span { width: 58px; height: 52px; background: var(--atlas-object) no-repeat center / contain; }
 .empty-state > span svg { display: none; }
-.profile-stat-row strong { color: var(--primary); }
+.profile-stat-row strong { color: var(--atlas-plum); }
 .profile-overview-card { border-top: 3px solid var(--atlas-gold); }
 .app-main .chat-intro { border-left: 3px solid var(--atlas-gold); }
 .modal-header { border-bottom: 2px solid #774c7c; }
@@ -175,11 +147,16 @@
   border-bottom: 3px solid var(--atlas-ink);
 }
 .auth-story { border-right: 1px dashed var(--atlas-line); }
-.auth-story h1 { border-bottom: 2px solid var(--primary); padding-bottom: 8px; color: var(--primary); }
-.auth-card { border-top: 4px solid var(--primary); padding-top: 18px; }
+.auth-story h1 { border-bottom: 2px solid var(--atlas-plum); padding-bottom: 8px; color: var(--atlas-plum); }
+.auth-card { border-top: 4px solid var(--atlas-plum); padding-top: 18px; }
 .auth-mascot { position: relative; }
 .auth-caption { background: white; border-top: 0; color: var(--warm-dark); }
 
+.atlas-facts { width: 100%; margin: 24px 0; border-collapse: collapse; font-size: 14px; }
+.atlas-facts caption { padding: 7px 12px; background: #fff2d8; color: var(--atlas-ink); text-align: left; font-weight: 700; }
+.atlas-facts caption img { display: inline-block; vertical-align: middle; width: 30px; margin-right: 8px; }
+.atlas-facts th, .atlas-facts td { border: 1px solid var(--atlas-line); padding: 8px 12px; text-align: left; overflow-wrap: anywhere; }
+.atlas-facts th { width: 6.5em; background: var(--atlas-paper); }
 .profile-overview-card > img { width: 48px; grid-row: span 2; }
 .profile-overview-card { grid-template-columns: 48px 1fr; }
 .faq-contents { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 10px 12px; background: var(--atlas-paper); border-left: 4px solid var(--atlas-gold); }

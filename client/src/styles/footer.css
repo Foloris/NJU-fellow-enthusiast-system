@@ -7,8 +7,11 @@
 }
 
 .footer-inner {
-  width: min(1120px, calc(100% - 32px));
-  margin: 0 auto;
+  width: min(1480px, calc(100% - 48px));
+  margin-top: 0;
+  margin-bottom: 0;
+  margin-left: 100px;
+  margin-right: 0px;
   align-items: center;
   display: flex;
 }
@@ -107,8 +110,9 @@
 }
 
 .footer-links a:hover {
-  color: white;
-  background: rgb(255 255 255 / 12%);
+  color: var(--green);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .bottom-nav {
@@ -129,8 +133,7 @@
 .footer-thanks{
   text-align: left;
   margin-top: 25px;
-  width: min(1120px, calc(100% - 32px));
-  margin-inline: auto;
+  margin-left: 85px;
   font-size: 12px;
   color: #dbe7dc;
   border-top: 1px solid #ffffff1a;
@@ -139,10 +142,4 @@
 .text-thanks{
   color: #dbe7dcaa;
   font-size: 12px;
-}
-
-/* 深色页脚上使用暖金色焦点框，保证键盘可见性 */
-.site-footer :is(a, button):focus-visible {
-  outline: 2px solid var(--enamel-gold);
-  outline-offset: 3px;
 }
