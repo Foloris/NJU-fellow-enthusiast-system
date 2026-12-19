@@ -698,6 +698,67 @@ func TestIntegration(t *testing.T) {
 		}
 		response.Body.Close()
 	})
+	t.Run("interests threads and visibility", func(t *testing.T) {
+		call[messageResponse](t, bob, "PUT", "/api/me/interests", []string{"户外", " 户外 "}, 200)
+		tags := call[[]string](t, bob, "GET", "/api/me/interests", nil, 200)
+		if len(tags) != 1 || tags[0] != "户外" {
+			t.Fatal(tags)
+		}
+		page := call[model.Page[model.Exchange]](t, bob, "GET", "/api/exchange/posts?recommended=true&q="+prefix, nil, 200)
+		if len(page.Items) == 0 || page.Items[0].ID != post {
+			t.Fatal("interest ranking")
+		}
+		photos := call[model.Page[model.Exchange]](t, bob, "GET", "/api/exchange/posts?media=photos&recommended=true", nil, 200)
+		for _, item := range photos.Items {
+			if item.ImageURL == nil || *item.ImageURL == "" {
+				t.Fatal("text in photo feed")
+			}
+		}
+		other := call[model.Page[model.Exchange]](t, bob, "GET", "/api/exchange/posts?media=notes&q="+prefix, nil, 200)
+		if len(other.Items) < 2 || other.Items[0].ID == post {
+			t.Fatal("latest feed")
+		}
+		call[model.Page[model.Mate]](t, bob, "GET", "/api/mates?recommended=true", nil, 200)
+		type result struct{ Comment model.Comment }
+		root := call[result](t, bob, "POST", postURL+"/comments", map[string]any{"content": "一起去吗"}, 201).Comment
+		input := map[string]any{"content": "好啊", "parentId": root.ID}
+		call[messageResponse](t, alice, "POST", pathFor("/api/exchange/posts/%d/comments", other.Items[0].ID), input, 404)
+		reply := call[result](t, alice, "POST", postURL+"/comments", input, 201).Comment
+		like := pathFor("/api/exchange/comments/%d/like", reply.ID)
+		call[service.Reaction](t, bob, "POST", like, nil, 200)
+		detail := call[service.ExchangeDetail](t, bob, "GET", postURL, nil, 200)
+		c := detail.Comments[len(detail.Comments)-1]
+		if c.ParentID == nil || *c.ParentID != root.ID || c.LikeCount != 1 || !c.Liked {
+			t.Fatal(c)
+		}
+		if call[service.Reaction](t, bob, "POST", like, nil, 200).Active {
+			t.Fatal("unlike")
+		}
+		restriction := pathFor("/api/me/restrictions/%d", aliceUser.User.ID)
+		set := func(kind string) {
+			call[messageResponse](t, bob, "PUT", restriction, map[string]string{"kind": kind}, 200)
+		}
+		set("mute")
+		muted := call[service.ExchangeDetail](t, bob, "GET", postURL, nil, 200)
+		if len(muted.Comments) != 1 || muted.Post.CommentCount != 1 {
+			t.Fatal("muted comment visible")
+		}
+		set("block")
+		call[messageResponse](t, alice, "GET", pathFor("/api/users/%d/profile", bobUser.User.ID), nil, 404)
+		if len(call[model.List[model.Conversation]](t, bob, "GET", "/api/messages", nil, 200).Items) != 0 {
+			t.Fatal("blocked chat visible")
+		}
+		call[messageResponse](t, bob, "GET", postURL, nil, 404)
+		call[messageResponse](t, bob, "POST", postURL+"/like", nil, 404)
+		call[messageResponse](t, alice, "POST", postURL+"/comments", input, 404)
+		call[messageResponse](t, alice, "POST", pathFor("/api/messages/%d/messages", conversation), map[string]string{"content": "blocked"}, 404)
+		set("none")
+		call[messageResponse](t, bob, "DELETE", pathFor("/api/exchange/comments/%d", root.ID), nil, 200)
+		if call[service.ExchangeDetail](t, bob, "GET", postURL, nil, 200).Comments[0].ParentID != nil {
+			t.Fatal("deleted parent")
+		}
+		call[messageResponse](t, alice, "DELETE", pathFor("/api/exchange/comments/%d", reply.ID), nil, 200)
+	})
 	t.Run("report evidence moderation and persistence", func(t *testing.T) {
 		call[messageResponse](t, bob, "POST", postURL+"/report", model.ReportInput{Reason: "内容举报", Details: "自动化验收"}, 201)
 		call[messageResponse](t, bob, "POST", postURL+"/report", model.ReportInput{Reason: "重复举报"}, 409)

@@ -38,3 +38,12 @@ export function uploadImage(file: File) {
   });
 }
 
+export function uploadAudio(blob: Blob) {
+  const form = new FormData();
+  form.append("audio", blob, "voice.webm");
+  return api<{ url: string }>("/api/uploads/audio", {
+    method: "POST",
+    body: form,
+  });
+}
+

@@ -41,6 +41,20 @@ func (r *Repository) UserCounts(ctx context.Context, id int64) (exchanges, mates
 	return
 }
 
+func (r *Repository) NotificationSummary(ctx context.Context, userID int64) (model.NotificationSummary, error) {
+	var s model.NotificationSummary
+	err := r.db.QueryRowContext(ctx, `SELECT
+	 (SELECT COUNT(*) FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE (c.user_a_id=? OR c.user_b_id=?) AND m.sender_id<>? AND m.read_at IS NULL AND `+allowed("c.user_a_id", "c.user_b_id", false)+`),
+	 (SELECT COUNT(*) FROM applications a JOIN mate_posts p ON p.id=a.mate_post_id WHERE p.author_id=? AND p.status='published' AND a.status='pending' AND `+allowed("p.author_id", "a.applicant_id", false)+`),
+	 (SELECT COUNT(*) FROM notifications n WHERE n.user_id=? AND n.is_read=0 AND `+allowed("n.user_id", "n.actor_id", false)+`)`,
+		userID, userID, userID, userID, userID).Scan(&s.UnreadMessages, &s.PendingApplications, &s.UnreadNotifications)
+	if err != nil {
+		return s, err
+	}
+	s.TotalUnread = s.UnreadMessages + s.UnreadNotifications
+	return s, nil
+}
+
 func banUser(ctx context.Context, tx *sql.Tx, id int64, status string) error {
 	if _, err := tx.ExecContext(ctx, "UPDATE users SET status=? WHERE id=?", status, id); err != nil {
 		return err

@@ -61,12 +61,25 @@ func TestValidationMatchesBrowserLengths(t *testing.T) {
 			t.Fatal("accepted invalid exchange")
 		}
 	}
-	mate := model.MateInput{Title: "周末活动邀请", Tags: []string{"  户外  "}, Details: "这是足够十个字符的搭子详情。", Contact: "测试联系", Duration: "周末"}
+	offCampus := "校外"
+	mate := model.MateInput{Title: "周末活动邀请", Tags: []string{"  户外  "}, Details: "这是足够十个字符的搭子详情。", Contact: "测试联系", Duration: "周末", Campus: &offCampus, IsLongTerm: true}
 	if err := validateMate(&mate); err != nil {
 		t.Fatal(err)
 	}
 	if mate.Tags[0] != "户外" {
 		t.Fatal("tag not trimmed")
+	}
+	start := "2026-12-20T10:00:00Z"
+	endBeforeStart := "2026-12-20T09:00:00Z"
+	endAfterStart := "2026-12-20T12:00:00Z"
+	mate.EventStartAt = &start
+	mate.EventEndAt = &endBeforeStart
+	if validateMate(&mate) == nil {
+		t.Fatal("accepted eventEndAt before eventStartAt")
+	}
+	mate.EventEndAt = &endAfterStart
+	if err := validateMate(&mate); err != nil {
+		t.Fatalf("unexpected error for valid event window: %v", err)
 	}
 	mate.Tags = nil
 	if validateMate(&mate) == nil {

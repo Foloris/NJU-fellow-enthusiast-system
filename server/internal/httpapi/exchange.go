@@ -85,12 +85,13 @@ func (a *API) exchangeRoutes() {
 			return err
 		}
 		in, err := decode[struct {
-			Content string `json:"content"`
+			ParentID *int64 `json:"parentId"`
+			Content  string `json:"content"`
 		}](w, r)
 		if err != nil {
 			return err
 		}
-		comment, err := a.service.CreateComment(r.Context(), user, id, in.Content)
+		comment, err := a.service.CreateComment(r.Context(), user, id, in.Content, in.ParentID)
 		if err != nil {
 			return err
 		}

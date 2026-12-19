@@ -10,18 +10,18 @@ import (
 
 func (r *Repository) Conversation(ctx context.Context, id, user int64) (model.Conversation, error) {
 	var c model.Conversation
-	err := r.db.QueryRowContext(ctx, "SELECT id,user_a_id,user_b_id FROM conversations WHERE id=? AND (user_a_id=? OR user_b_id=?)", id, user, user).Scan(&c.ID, &c.UserAID, &c.UserBID)
+	err := r.db.QueryRowContext(ctx, "SELECT id,user_a_id,user_b_id FROM conversations WHERE id=? AND (user_a_id=? OR user_b_id=?) AND "+allowed("user_a_id", "user_b_id", false), id, user, user).Scan(&c.ID, &c.UserAID, &c.UserBID)
 	return c, err
 }
 
 func (r *Repository) Conversations(ctx context.Context, user int64) ([]model.Conversation, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT c.id,u.id,u.username,u.nickname,u.avatar,u.status,
- COALESCE((SELECT content FROM messages m WHERE m.conversation_id=c.id ORDER BY m.id DESC LIMIT 1),'申请通过，发句问候吧'),
+ COALESCE((SELECT CASE m.msg_type WHEN 'image' THEN '[图片]' WHEN 'audio' THEN '[语音]' ELSE m.content END FROM messages m WHERE m.conversation_id=c.id ORDER BY m.id DESC LIMIT 1),'申请通过，发句问候吧'),
  COALESCE((SELECT created_at FROM messages m WHERE m.conversation_id=c.id ORDER BY m.id DESC LIMIT 1),c.created_at) AS last_message_at,
  (SELECT COUNT(*) FROM messages m WHERE m.conversation_id=c.id AND m.sender_id<>? AND m.read_at IS NULL),p.title
  FROM conversations c JOIN users u ON u.id=CASE WHEN c.user_a_id=? THEN c.user_b_id ELSE c.user_a_id END
  JOIN applications a ON a.id=c.application_id JOIN mate_posts p ON p.id=a.mate_post_id
- WHERE c.user_a_id=? OR c.user_b_id=? ORDER BY last_message_at DESC,c.id DESC`, user, user, user, user)
+ WHERE (c.user_a_id=? OR c.user_b_id=?) AND `+allowed("c.user_a_id", "c.user_b_id", false)+` ORDER BY last_message_at DESC,c.id DESC`, user, user, user, user)
 	if err != nil {
 		return nil, err
 	}
@@ -41,14 +41,21 @@ func (r *Repository) Conversations(ctx context.Context, user int64) ([]model.Con
 	return items, rows.Err()
 }
 
-const messageSelect = `SELECT m.id,m.content,m.created_at,m.read_at,u.id,u.nickname,u.avatar FROM messages m JOIN users u ON u.id=m.sender_id `
+const messageSelect = `SELECT m.id,m.msg_type,m.content,m.media_url,m.media_duration,m.created_at,m.read_at,u.id,u.nickname,u.avatar FROM messages m JOIN users u ON u.id=m.sender_id `
 
 func scanMessage(row scanner) (model.Message, error) {
 	var m model.Message
+	var mediaURL sql.NullString
+	var mediaDuration sql.NullInt64
 	var created time.Time
 	var read sql.NullTime
 	var avatar sql.NullString
-	err := row.Scan(&m.ID, &m.Content, &created, &read, &m.Sender.ID, &m.Sender.Nickname, &avatar)
+	err := row.Scan(&m.ID, &m.Type, &m.Content, &mediaURL, &mediaDuration, &created, &read, &m.Sender.ID, &m.Sender.Nickname, &avatar)
+	m.MediaURL = optionalString(mediaURL)
+	if mediaDuration.Valid {
+		value := int(mediaDuration.Int64)
+		m.MediaDuration = &value
+	}
 	m.CreatedAt = timestamp(created)
 	m.ReadAt = optionalTime(read)
 	m.Sender.Avatar = optionalString(avatar)
@@ -80,8 +87,8 @@ func (r *Repository) Messages(ctx context.Context, id, before int64, limit int) 
 	}
 	return items, rows.Err()
 }
-func (r *Repository) CreateMessage(ctx context.Context, conversation, user int64, content string) (model.Message, error) {
-	result, err := r.db.ExecContext(ctx, "INSERT INTO messages(conversation_id,sender_id,content) VALUES (?,?,?)", conversation, user, content)
+func (r *Repository) CreateMessage(ctx context.Context, conversation, user int64, in model.MessageInput) (model.Message, error) {
+	result, err := r.db.ExecContext(ctx, "INSERT INTO messages(conversation_id,sender_id,msg_type,content,media_url,media_duration) VALUES (?,?,?,?,?,?)", conversation, user, in.Type, in.Content, in.MediaURL, in.MediaDuration)
 	if err != nil {
 		return model.Message{}, err
 	}

@@ -123,5 +123,94 @@ func (a *API) mateRoutes() {
 		writeJSON(w, 200, result)
 		return nil
 	})
+	a.handle("DELETE /api/mates/applications/{id}", "user", func(w http.ResponseWriter, r *http.Request, user model.User) error {
+		id, err := pathID(r)
+		if err != nil {
+			return err
+		}
+		if err = a.service.WithdrawApplication(r.Context(), user, id); err != nil {
+			return err
+		}
+		writeJSON(w, 200, messageResponse{"已撤回申请"})
+		return nil
+	})
+	a.handle("POST /api/mates/{id}/close", "user", func(w http.ResponseWriter, r *http.Request, user model.User) error {
+		id, err := pathID(r)
+		if err != nil {
+			return err
+		}
+		in, err := decode[struct {
+			Closed bool `json:"closed"`
+		}](w, r)
+		if err != nil {
+			return err
+		}
+		if err = a.service.SetMateClosed(r.Context(), user, id, in.Closed); err != nil {
+			return err
+		}
+		if in.Closed {
+			writeJSON(w, 200, messageResponse{"已结束招募"})
+		} else {
+			writeJSON(w, 200, messageResponse{"已重新开放招募"})
+		}
+		return nil
+	})
+	a.handle("PUT /api/mates/{id}/notice", "user", func(w http.ResponseWriter, r *http.Request, user model.User) error {
+		id, err := pathID(r)
+		if err != nil {
+			return err
+		}
+		in, err := decode[struct {
+			TeamNotice *string `json:"teamNotice"`
+		}](w, r)
+		if err != nil {
+			return err
+		}
+		if err = a.service.UpdateMateNotice(r.Context(), user, id, in.TeamNotice); err != nil {
+			return err
+		}
+		writeJSON(w, 200, messageResponse{"集合公告已更新"})
+		return nil
+	})
+	a.handle("POST /api/mates/{id}/leave", "user", func(w http.ResponseWriter, r *http.Request, user model.User) error {
+		id, err := pathID(r)
+		if err != nil {
+			return err
+		}
+		if err = a.service.LeaveMate(r.Context(), user, id); err != nil {
+			return err
+		}
+		writeJSON(w, 200, messageResponse{"已退出该活动，招募名额已释放"})
+		return nil
+	})
+	a.handle("POST /api/mates/{id}/cancel", "user", func(w http.ResponseWriter, r *http.Request, user model.User) error {
+		id, err := pathID(r)
+		if err != nil {
+			return err
+		}
+		in, err := decode[struct {
+			Reason *string `json:"reason"`
+		}](w, r)
+		if err != nil {
+			return err
+		}
+		if err = a.service.CancelMate(r.Context(), user, id, in.Reason); err != nil {
+			return err
+		}
+		writeJSON(w, 200, messageResponse{"活动已取消，已通知相关成员"})
+		return nil
+	})
+	a.handle("POST /api/mates/{id}/favorite", "user", func(w http.ResponseWriter, r *http.Request, user model.User) error {
+		id, err := pathID(r)
+		if err != nil {
+			return err
+		}
+		result, err := a.service.ToggleMateFavorite(r.Context(), user, id)
+		if err != nil {
+			return err
+		}
+		writeJSON(w, 200, result)
+		return nil
+	})
 	a.handle("POST /api/mates/{id}/report", "user", a.report("mate"))
 }

@@ -48,6 +48,9 @@ export type ExchangePost = {
 };
 
 export type Comment = {
+  parentId: number | null;
+  liked: boolean;
+  likeCount: number;
   id: number;
   content: string;
   createdAt: string;
@@ -61,23 +64,75 @@ export type MatePost = {
   details: string;
   imageUrl: string | null;
   location: string | null;
+  campus: string | null;
+  capacity: number;
+  acceptedCount: number;
   contact: string | null;
   contactHint: string | null;
   duration: string;
+  isLongTerm: boolean;
+  eventStartAt: string | null;
+  eventEndAt: string | null;
+  isEnded: boolean;
+  deadline: string | null;
   notes: string | null;
+  teamNotice: string | null;
   status: "published" | "removed";
+  closedAt: string | null;
+  cancelledAt: string | null;
+  cancelReason: string | null;
+  isCancelled: boolean;
+  isClosed: boolean;
+  favoriteCount: number;
+  favorited: boolean;
   createdAt: string;
   updatedAt: string;
   applicationCount: number;
-  myApplicationStatus: "pending" | "accepted" | "rejected" | null;
+  myApplicationStatus: "pending" | "accepted" | "rejected" | "left" | null;
   isOwner: boolean;
   author: Author;
+};
+
+export type NotificationSummary = {
+  unreadMessages: number;
+  pendingApplications: number;
+  unreadNotifications: number;
+  totalUnread: number;
+};
+
+export type NotificationCategory = "system" | "interaction" | "recruitment";
+
+export type NotificationItem = {
+  id: number;
+  category: NotificationCategory;
+  kind: string;
+  title: string;
+  body: string;
+  link: string;
+  isRead: boolean;
+  createdAt: string;
+  actor: Author | null;
+};
+
+export type FavoritesPayload = {
+  posts: ExchangePost[];
+  mates: MatePost[];
+};
+
+export type PublicProfile = {
+  user: Author;
+  bio: string;
+  createdAt: string;
+  exchangeCount: number;
+  mateCount: number;
+  posts: ExchangePost[];
+  mates: MatePost[];
 };
 
 export type Application = {
   id: number;
   message: string;
-  status: "pending" | "accepted" | "rejected";
+  status: "pending" | "accepted" | "rejected" | "left";
   createdAt: string;
   respondedAt: string | null;
   conversationId: number | null;
@@ -95,7 +150,10 @@ export type Conversation = {
 
 export type ChatMessage = {
   id: number;
+  type: "text" | "image" | "audio";
   content: string;
+  mediaUrl: string | null;
+  mediaDuration: number | null;
   createdAt: string;
   readAt: string | null;
   sender: Pick<Author, "id" | "nickname" | "avatar">;
