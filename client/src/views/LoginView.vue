@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ArrowRight, RefreshCw } from "lucide-vue-next";
-import { AUTH_MASCOTS, AUTH_SCENES } from "@/data/authScenes";
+import { AUTH_SCENES } from "@/data/authScenes";
 import { auth } from "@/stores/auth";
 import { notify } from "@/stores/toast";
 import type { RegistrationConfig } from "@/types";
@@ -19,7 +19,6 @@ const route = useRoute();
 const router = useRouter();
 const tab = ref<AuthTab>(parseTab(route.query.tab));
 const sceneIndex = ref(Math.floor(Math.random() * AUTH_SCENES.length));
-const mascotSrc = AUTH_MASCOTS[Math.floor(Math.random() * AUTH_MASCOTS.length)];
 const currentScene = computed(() => AUTH_SCENES[sceneIndex.value]);
 const scrimClass = computed(() =>
   currentScene.value.scrim ? `scrim-${currentScene.value.scrim}` : "",
@@ -198,7 +197,6 @@ async function submit() {
       </div>
 
       <div class="auth-glass-card">
-        <img class="auth-mascot-peek" :src="mascotSrc" alt="校园吉祥物红袍猫" />
         <h1>{{ currentScene.quote }}</h1>
         <p class="auth-glass-sub">{{ currentScene.subtitle }}</p>
         <div class="auth-glass-tags">

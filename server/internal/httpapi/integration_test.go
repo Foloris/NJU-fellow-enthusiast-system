@@ -232,6 +232,9 @@ func TestIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	legacyID, _ := legacyUser.LastInsertId()
+	if _, err := legacyDB.Exec("INSERT INTO mate_posts(author_id,title,tags,details,contact,duration) VALUES (?,'旧邀请',JSON_ARRAY(),'旧邀请详情','私信联系','每周六')", legacyID); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := legacyDB.Exec("INSERT INTO exchange_posts(author_id,kind,title,content) VALUES (?,'news','旧帖标题','保留旧帖正文')", legacyID); err != nil {
 		t.Fatal(err)
 	}
@@ -242,6 +245,14 @@ func TestIntegration(t *testing.T) {
 		t.Fatalf("migration not repeatable: %v", err)
 	}
 	var oldContent, oldTags string
+	var longTerm bool
+	if err := legacyDB.QueryRow("SELECT is_long_term FROM mate_posts WHERE author_id=?", legacyID).Scan(&longTerm); err != nil || !longTerm {
+		t.Fatal("legacy long-term invitation lost", err)
+	}
+	var durationColumns int
+	if err := legacyDB.QueryRow("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=? AND table_name='mate_posts' AND column_name='duration'", testDatabase).Scan(&durationColumns); err != nil || durationColumns != 0 {
+		t.Fatal("legacy duration column remains", err)
+	}
 	if err := legacyDB.QueryRow("SELECT content,tags FROM exchange_posts WHERE author_id=?", legacyID).Scan(&oldContent, &oldTags); err != nil || oldContent != "保留旧帖正文" || oldTags != "[]" {
 		t.Fatalf("legacy preservation: %s %s %v", oldContent, oldTags, err)
 	}
@@ -514,7 +525,7 @@ func TestIntegration(t *testing.T) {
 			}
 		}
 	})
-	mateIn := model.MateInput{Title: prefix + "周末搭子", Tags: []string{"户外", "周末"}, Details: "一起去校园公共场所完成测试活动。", Location: ptr("中心广场"), Contact: "仅通过后可见的联系信息", Duration: "周六", Notes: ptr("带水")}
+	mateIn := model.MateInput{Title: prefix + "周末搭子", Tags: []string{"户外", "周末"}, Details: "一起去校园公共场所完成测试活动。", Location: ptr("中心广场"), Contact: "仅通过后可见的联系信息", Notes: ptr("带水")}
 	mate := call[idResponse](t, alice, "POST", "/api/mates", mateIn, 201).ID
 	mateURL := pathFor("/api/mates/%d", mate)
 	t.Run("multi tag fuzzy ranking and validation", func(t *testing.T) {
@@ -528,7 +539,7 @@ func TestIntegration(t *testing.T) {
 			for _, tags := range [][]string{{"摄影", "户外"}, {"校园摄影"}, {"音乐"}} {
 				var body any = model.ExchangeInput{Title: marker, Content: "多标签排序的测试正文内容。", Tags: tags}
 				if kind == "mates" {
-					body = model.MateInput{Title: marker, Details: "多标签排序的测试详情内容。", Tags: tags, Contact: "私聊联系", Duration: "周末"}
+					body = model.MateInput{Title: marker, Details: "多标签排序的测试详情内容。", Tags: tags, Contact: "私聊联系"}
 				}
 				ids = append(ids, call[idResponse](t, alice, "POST", base, body, 201).ID)
 			}

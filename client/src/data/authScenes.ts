@@ -88,9 +88,3 @@ export const AUTH_SCENES: AuthScene[] = [
     tags: ["结伴出游", "日落漫步", "桌游局"],
   },
 ];
-
-export const AUTH_MASCOTS = [
-  "/images/mascots/watermelon.webp",
-  "/images/mascots/confident.webp",
-  "/images/mascots/meditating.webp",
-];

@@ -13,7 +13,7 @@ import (
 
 var ErrProcessed = errors.New("record already processed")
 
-const mateSelect = `SELECT p.id,p.author_id,p.title,p.tags,p.details,p.image_url,p.location,p.campus,p.capacity,p.contact,p.duration,p.is_long_term,p.event_start_at,p.event_end_at,p.deadline,p.notes,p.team_notice,p.status,p.closed_at,p.cancelled_at,p.cancel_reason,p.created_at,p.updated_at,
+const mateSelect = `SELECT p.id,p.author_id,p.title,p.tags,p.details,p.image_url,p.location,p.campus,p.capacity,p.contact,p.is_long_term,p.event_start_at,p.event_end_at,p.deadline,p.notes,p.team_notice,p.status,p.closed_at,p.cancelled_at,p.cancel_reason,p.created_at,p.updated_at,
  (SELECT COUNT(*) FROM applications a WHERE a.mate_post_id=p.id AND a.status<>'left'),
  (SELECT COUNT(*) FROM applications a WHERE a.mate_post_id=p.id AND a.status='accepted'),
  (SELECT a.status FROM applications a WHERE a.mate_post_id=p.id AND a.applicant_id=?),
@@ -30,7 +30,7 @@ func scanMate(row scanner) (model.Mate, error) {
 	var myConversation sql.NullInt64
 	var created, updated time.Time
 	var contact string
-	err := row.Scan(&p.ID, &p.AuthorID, &p.Title, &tags, &p.Details, &image, &location, &campus, &p.Capacity, &contact, &p.Duration, &p.IsLongTerm, &eventStartAt, &eventEndAt, &deadline, &notes, &teamNotice, &p.Status, &closedAt, &cancelledAt, &cancelReason, &created, &updated, &p.ApplicationCount, &p.AcceptedCount, &status, &myConversation, &p.FavoriteCount, &p.Favorited, &p.Author.ID, &p.Author.Username, &p.Author.Nickname, &avatar)
+	err := row.Scan(&p.ID, &p.AuthorID, &p.Title, &tags, &p.Details, &image, &location, &campus, &p.Capacity, &contact, &p.IsLongTerm, &eventStartAt, &eventEndAt, &deadline, &notes, &teamNotice, &p.Status, &closedAt, &cancelledAt, &cancelReason, &created, &updated, &p.ApplicationCount, &p.AcceptedCount, &status, &myConversation, &p.FavoriteCount, &p.Favorited, &p.Author.ID, &p.Author.Username, &p.Author.Nickname, &avatar)
 	if err != nil {
 		return p, err
 	}
@@ -213,7 +213,7 @@ func (r *Repository) CreateMate(ctx context.Context, author int64, in model.Mate
 	eventStartAt := parseDateTime(in.EventStartAt)
 	eventEndAt := parseDateTime(in.EventEndAt)
 	deadline := parseDateTime(in.Deadline)
-	result, err := r.db.ExecContext(ctx, `INSERT INTO mate_posts(author_id,title,tags,details,image_url,location,campus,capacity,contact,duration,is_long_term,event_start_at,event_end_at,deadline,notes,team_notice) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, author, in.Title, string(tags), in.Details, in.ImageURL, in.Location, in.Campus, in.Capacity, in.Contact, in.Duration, in.IsLongTerm, eventStartAt, eventEndAt, deadline, in.Notes, in.TeamNotice)
+	result, err := r.db.ExecContext(ctx, `INSERT INTO mate_posts(author_id,title,tags,details,image_url,location,campus,capacity,contact,is_long_term,event_start_at,event_end_at,deadline,notes,team_notice) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, author, in.Title, string(tags), in.Details, in.ImageURL, in.Location, in.Campus, in.Capacity, in.Contact, in.IsLongTerm, eventStartAt, eventEndAt, deadline, in.Notes, in.TeamNotice)
 	if err != nil {
 		return 0, err
 	}
@@ -227,7 +227,7 @@ func (r *Repository) UpdateMate(ctx context.Context, id int64, in model.MateInpu
 	eventStartAt := parseDateTime(in.EventStartAt)
 	eventEndAt := parseDateTime(in.EventEndAt)
 	deadline := parseDateTime(in.Deadline)
-	_, err = r.db.ExecContext(ctx, `UPDATE mate_posts SET title=?,tags=?,details=?,image_url=?,location=?,campus=?,capacity=?,contact=?,duration=?,is_long_term=?,event_start_at=?,event_end_at=?,deadline=?,notes=?,team_notice=?,updated_at=CURRENT_TIMESTAMP(3) WHERE id=?`, in.Title, string(tags), in.Details, in.ImageURL, in.Location, in.Campus, in.Capacity, in.Contact, in.Duration, in.IsLongTerm, eventStartAt, eventEndAt, deadline, in.Notes, in.TeamNotice, id)
+	_, err = r.db.ExecContext(ctx, `UPDATE mate_posts SET title=?,tags=?,details=?,image_url=?,location=?,campus=?,capacity=?,contact=?,is_long_term=?,event_start_at=?,event_end_at=?,deadline=?,notes=?,team_notice=?,updated_at=CURRENT_TIMESTAMP(3) WHERE id=?`, in.Title, string(tags), in.Details, in.ImageURL, in.Location, in.Campus, in.Capacity, in.Contact, in.IsLongTerm, eventStartAt, eventEndAt, deadline, in.Notes, in.TeamNotice, id)
 	return err
 }
 func (r *Repository) SetMateClosed(ctx context.Context, id int64, closed bool) error {

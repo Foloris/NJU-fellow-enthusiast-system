@@ -60,8 +60,24 @@ select:focus {
 }
 
 input::placeholder,
-textarea::placeholder {
+textarea::placeholder,
+.time-field > span {
   color: #a2aaa4;
+}
+
+.time-field {
+  position: relative;
+}
+
+/* 提示由字段值控制，聚焦时也覆盖原生日期格式。 */
+.time-field > span {
+  position: absolute;
+  inset: 3px 36px 3px 3px;
+  display: flex;
+  align-items: center;
+  padding-left: 10px;
+  background: var(--surface);
+  pointer-events: none;
 }
 
 .field-help {

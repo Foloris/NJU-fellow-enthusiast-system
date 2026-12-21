@@ -67,18 +67,12 @@ onMounted(loadHome);
   <div class="home-page">
     <header class="atlas-cover">
       <div class="atlas-cover-copy">
-        <h1>今天，想和谁<br /><em>一起做点什么？</em></h1>
+        <h1>欢迎来到搭子<br /><em>交流地，一起来玩吧</em></h1>
         <form class="atlas-hero-search" role="search" aria-label="搜索校园搭子" @submit.prevent="searchMates">
           <Search :size="18" aria-hidden="true" />
           <input v-model="search" type="search" aria-label="兴趣或地点" placeholder="搜兴趣、运动、自习或地点" />
           <button type="submit" class="button button-small">找搭子</button>
         </form>
-        <div class="atlas-hero-actions ui-wrap">
-          <RouterLink class="hero-link" :to="auth.state.user ? '/mates/new' : '/login?redirect=/mates/new'">
-            <PenLine :size="15" /> 发布搭子邀请
-          </RouterLink>
-          <RouterLink class="hero-link" to="/exchange">逛逛同好交流 <ArrowRight :size="15" /></RouterLink>
-        </div>
       </div>
       <div class="atlas-cover-art" aria-hidden="true"><img :src="homeMascot" alt="" /></div>
     </header>

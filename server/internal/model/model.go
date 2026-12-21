@@ -64,7 +64,6 @@ type Mate struct {
 	AcceptedCount       int      `json:"acceptedCount"`
 	Contact             *string  `json:"contact"`
 	ContactHint         *string  `json:"contactHint"`
-	Duration            string   `json:"duration"`
 	IsLongTerm          bool     `json:"isLongTerm"`
 	EventStartAt        *string  `json:"eventStartAt"`
 	EventEndAt          *string  `json:"eventEndAt"`
@@ -255,7 +254,6 @@ type MateInput struct {
 	Campus       *string  `json:"campus"`
 	Capacity     int      `json:"capacity"`
 	Contact      string   `json:"contact"`
-	Duration     string   `json:"duration"`
 	IsLongTerm   bool     `json:"isLongTerm"`
 	EventStartAt *string  `json:"eventStartAt"`
 	EventEndAt   *string  `json:"eventEndAt"`

@@ -32,7 +32,7 @@ import LoadingBlock from "@/components/LoadingBlock.vue";
 import Modal from "@/components/Modal.vue";
 import ReportDialog from "@/components/ReportDialog.vue";
 import ShareDialog from "@/components/ShareDialog.vue";
-import { formatDateTime } from "@/utils/date";
+import { formatDateTime, formatMateTime } from "@/utils/date";
 
 const route = useRoute();
 const router = useRouter();
@@ -443,14 +443,7 @@ onMounted(load);
             </div>
             <div>
               <dt><Clock3 :size="17" />活动时间</dt>
-              <dd>
-                <template v-if="mate.eventStartAt">
-                  {{ formatDateTime(mate.eventStartAt) }}
-                  <template v-if="mate.eventEndAt"> — {{ formatDateTime(mate.eventEndAt) }}</template>
-                  <small style="display: block">{{ mate.isLongTerm ? `长期 · ${mate.duration}` : mate.duration }}</small>
-                </template>
-                <template v-else>{{ mate.isLongTerm ? `长期 · ${mate.duration}` : mate.duration }}</template>
-              </dd>
+              <dd>{{ formatMateTime(mate) }}</dd>
             </div>
             <div>
               <dt><MapPin :size="17" />见面地点</dt>
@@ -783,7 +776,7 @@ onMounted(load);
         :open="shareOpen"
         :title="mate.title"
         :target-path="`/mates/${mate.id}`"
-        :share-text="`【找搭子】${mate.title}${mate.location ? ' · ' + mate.location : ''}（${mate.duration}）`"
+        :share-text="`【找搭子】${mate.title}${mate.location ? ' · ' + mate.location : ''}（${formatMateTime(mate)}）`"
         @close="shareOpen = false"
       />
 

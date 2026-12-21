@@ -81,7 +81,7 @@ onMounted(load);
     <template v-else>
       <header class="page-heading compact-heading">
         <span class="eyebrow ui-inline">{{ editId ? "编辑内容" : "分享此刻" }}</span>
-        <h1>{{ editId ? "让这段文字更接近你想表达的" : "把值得分享的事写下来" }}</h1>
+        <h1>{{ editId ? "帖子编辑" : "发布分享帖" }}</h1>
       </header>
       <form class="editor-card stack-form ui-panel ui-stack" @submit.prevent="submit">
         <TagInput v-model="form.tags" />

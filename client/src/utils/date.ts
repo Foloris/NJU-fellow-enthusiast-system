@@ -1,3 +1,12 @@
+import type { MatePost } from "@/types";
+
+export function formatMateTime({ isLongTerm, eventStartAt, eventEndAt }: MatePost) {
+  const start = eventStartAt && formatDateTime(eventStartAt);
+  const end = eventEndAt && formatDateTime(eventEndAt);
+  const range = start && end ? `${start} — ${end}` : start || (end && `截至 ${end}`);
+  return [isLongTerm && "长期", range].filter(Boolean).join(" · ") || "时间待定";
+}
+
 export function relativeTime(value: string) {
   const timestamp = new Date(
     value.includes("T") ? value : `${value.replace(" ", "T")}Z`,

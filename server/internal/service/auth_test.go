@@ -67,7 +67,7 @@ func TestValidationMatchesBrowserLengths(t *testing.T) {
 		}
 	}
 	offCampus := "校外"
-	mate := model.MateInput{Title: "周末活动邀请", Tags: []string{"  户外  "}, Details: "这是足够十个字符的搭子详情。", Contact: "测试联系", Duration: "周末", Campus: &offCampus, IsLongTerm: true}
+	mate := model.MateInput{Title: "周末活动邀请", Tags: []string{"  户外  "}, Details: "这是足够十个字符的搭子详情。", Contact: "测试联系", Campus: &offCampus, IsLongTerm: true}
 	if err := validateMate(&mate); err != nil {
 		t.Fatal(err)
 	}

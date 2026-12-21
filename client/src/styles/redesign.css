@@ -473,17 +473,6 @@
   outline-offset: 3px;
 }
 
-.auth-mascot-peek {
-  position: absolute;
-  top: -64px;
-  left: 22px;
-  width: 88px;
-  height: 88px;
-  object-fit: contain;
-  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.28));
-  pointer-events: none;
-}
-
 .app-main .auth-story .auth-glass-card h1 {
   border: 0;
   padding: 0;
@@ -577,12 +566,6 @@
   .app-main .auth-story {
     min-height: 310px;
     padding: 20px;
-  }
-
-  .auth-mascot-peek {
-    width: 72px;
-    height: 72px;
-    top: -52px;
   }
 
   .auth-form-wrap {

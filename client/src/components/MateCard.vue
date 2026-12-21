@@ -3,7 +3,7 @@ import { computed } from "vue";
 import { Bookmark, Clock3, MapPin, Users } from "lucide-vue-next";
 import Avatar from "./Avatar.vue";
 import type { MatePost } from "@/types";
-import { formatDateTime, relativeTime } from "@/utils/date";
+import { formatMateTime, relativeTime } from "@/utils/date";
 
 const props = defineProps<{ mate: MatePost }>();
 
@@ -35,8 +35,7 @@ const statusLabel = computed(() => {
         </span>
         <span>
           <Clock3 :size="15" />
-          <template v-if="mate.isLongTerm">长期 · {{ mate.duration }}</template>
-          <template v-else>{{ mate.eventStartAt ? `${formatDateTime(mate.eventStartAt)} · ${mate.duration}` : mate.duration }}</template>
+          {{ formatMateTime(mate) }}
         </span>
       </div>
     </RouterLink>

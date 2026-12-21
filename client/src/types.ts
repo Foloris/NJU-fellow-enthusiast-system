@@ -69,7 +69,6 @@ export type MatePost = {
   acceptedCount: number;
   contact: string | null;
   contactHint: string | null;
-  duration: string;
   isLongTerm: boolean;
   eventStartAt: string | null;
   eventEndAt: string | null;

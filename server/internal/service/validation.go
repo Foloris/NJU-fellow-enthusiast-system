@@ -57,7 +57,6 @@ func validateMate(in *model.MateInput) error {
 	in.Title = strings.TrimSpace(in.Title)
 	in.Details = strings.TrimSpace(in.Details)
 	in.Contact = strings.TrimSpace(in.Contact)
-	in.Duration = strings.TrimSpace(in.Duration)
 	nullEmpty(&in.ImageURL)
 	nullEmpty(&in.Location)
 	nullEmpty(&in.Campus)
@@ -110,8 +109,8 @@ func validateMate(in *model.MateInput) error {
 	if err := validateTags(&in.Tags, true); err != nil {
 		return err
 	}
-	if !length(in.Contact, 2, 100) || !length(in.Duration, 1, 100) {
-		return fail(400, "请填写联系方式和持续时间，且均不超过100个字符")
+	if !length(in.Contact, 2, 100) {
+		return fail(400, "联系方式应为2—100个字符")
 	}
 	if !optionalLength(in.ImageURL, 500) || !optionalLength(in.Location, 100) || !optionalLength(in.Notes, 1000) || !optionalLength(in.TeamNotice, 500) {
 		return fail(400, "图片地址、地点、备注或集合公告过长")

@@ -26,7 +26,6 @@ const form = reactive({
   campus: "仙林",
   capacity: 1,
   contact: "",
-  duration: "",
   isLongTerm: false,
   eventStartAt: "",
   eventEndAt: "",
@@ -35,6 +34,13 @@ const form = reactive({
   teamNotice: "",
 });
 const campusOptions = ["仙林", "鼓楼", "浦口", "苏州", "校外", "线上"];
+
+function openTimePicker(event: MouseEvent) {
+  const input = event.currentTarget;
+  if (input instanceof HTMLInputElement && !input.value && navigator.userActivation?.isActive) {
+    input.showPicker?.();
+  }
+}
 
 function toLocalInput(iso: string | null) {
   if (!iso) return "";
@@ -71,7 +77,6 @@ async function load() {
       campus: data.post.campus ?? "仙林",
       capacity: data.post.capacity || 1,
       contact: data.post.contact ?? "",
-      duration: data.post.duration,
       isLongTerm: Boolean(data.post.isLongTerm),
       eventStartAt: toLocalInput(data.post.eventStartAt),
       eventEndAt: toLocalInput(data.post.eventEndAt),
@@ -130,8 +135,7 @@ onMounted(load);
     <template v-else>
       <header class="page-heading compact-heading">
         <span class="eyebrow ui-inline">{{ editId ? "编辑邀请" : "发起邀请" }}</span>
-        <h1>{{ editId ? "调整你的搭子邀请" : "说说你想找怎样的同伴" }}</h1>
-        <p>清楚的时间、地点和期待，会让彼此更安心。</p>
+        <h1>{{ editId ? "帖子调整" : "搭子寻求贴发布" }}</h1>
       </header>
       <form class="editor-card stack-form mate-editor ui-panel ui-stack" @submit.prevent="submit">
         <label>
@@ -170,16 +174,10 @@ onMounted(load);
           </label>
         </div>
 
-        <div class="form-grid">
-          <label>
-            <span>活动时间说明</span>
-            <input v-model="form.duration" maxlength="100" required placeholder="例如：周六 08:00—15:00 或 持续四周" />
-          </label>
-          <label>
-            <span>具体地点 <small>选填</small></span>
-            <input v-model="form.location" maxlength="100" placeholder="例如：仙林校区图书馆 / 紫金山" />
-          </label>
-        </div>
+        <label>
+          <span>具体地点 <small>选填</small></span>
+          <input v-model="form.location" maxlength="100" placeholder="例如：仙林校区图书馆 / 紫金山" />
+        </label>
 
         <label class="long-term-toggle">
           <input v-model="form.isLongTerm" type="checkbox" />
@@ -189,17 +187,26 @@ onMounted(load);
         <div class="form-grid">
           <label>
             <span>活动开始时间 <small>选填，支持按今天/近7天/本周末及自选日期筛选</small></span>
-            <input v-model="form.eventStartAt" type="datetime-local" />
+            <span class="time-field">
+              <input v-model="form.eventStartAt" type="datetime-local" @click="openTimePicker" />
+              <span v-if="!form.eventStartAt" aria-hidden="true">选择时间</span>
+            </span>
           </label>
           <label>
             <span>活动结束时间 <small>选填，到期自动标记已结束</small></span>
-            <input v-model="form.eventEndAt" type="datetime-local" />
+            <span class="time-field">
+              <input v-model="form.eventEndAt" type="datetime-local" @click="openTimePicker" />
+              <span v-if="!form.eventEndAt" aria-hidden="true">选择时间</span>
+            </span>
           </label>
         </div>
 
         <label>
           <span>招募截止时间 <small>选填，到期自动停止招募</small></span>
-          <input v-model="form.deadline" type="datetime-local" />
+          <span class="time-field">
+            <input v-model="form.deadline" type="datetime-local" @click="openTimePicker" />
+            <span v-if="!form.deadline" aria-hidden="true">选择时间</span>
+          </span>
         </label>
 
         <label>
