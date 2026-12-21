@@ -14,11 +14,13 @@ import {
 } from "lucide-vue-next";
 import { api } from "@/api";
 import { auth } from "@/stores/auth";
+import { confirmDialog } from "@/stores/confirm";
 import { notify } from "@/stores/toast";
 import type { Comment, ExchangePost } from "@/types";
 import Avatar from "@/components/Avatar.vue";
 import LoadingBlock from "@/components/LoadingBlock.vue";
 import ReportDialog from "@/components/ReportDialog.vue";
+import ShareDialog from "@/components/ShareDialog.vue";
 import { formatDateTime } from "@/utils/date";
 
 const route = useRoute();
@@ -28,6 +30,7 @@ const post = ref<ExchangePost | null>(null);
 const comments = ref<Comment[]>([]);
 const commentText = ref("");
 const reportOpen = ref(false);
+const shareOpen = ref(false);
 const sendingComment = ref(false);
 
 const replying = ref<number | null>(null);
@@ -53,7 +56,14 @@ const threads = computed(() => {
 
 async function reply(id: number) {
   if (!requireLogin()) return;
-  if (replying.value !== id && replyText.value.trim() && !window.confirm("放弃正在编辑的回复吗？")) return;
+  if (replying.value !== id && replyText.value.trim()) {
+    const ok = await confirmDialog({
+      title: "切换回复对象",
+      message: "放弃当前正在编辑的回复内容吗？",
+      confirmText: "放弃并切换",
+    });
+    if (!ok) return;
+  }
   replying.value = replying.value === id ? null : id;
   replyText.value = "";
   await nextTick();
@@ -166,7 +176,13 @@ async function addComment(parentId: number | null = null) {
 }
 
 async function removeComment(comment: Comment) {
-  if (!window.confirm("确定删除这条评论吗？")) return;
+  const ok = await confirmDialog({
+    title: "删除评论",
+    message: "确定删除这条评论吗？",
+    confirmText: "确认删除",
+    danger: true,
+  });
+  if (!ok) return;
   try {
     await api(`/api/exchange/comments/${comment.id}`, { method: "DELETE" });
     comments.value = comments.value.filter((item) => item.id !== comment.id);
@@ -179,7 +195,14 @@ async function removeComment(comment: Comment) {
 }
 
 async function removePost() {
-  if (!post.value || !window.confirm("删除后无法恢复，确定删除这篇内容吗？")) return;
+  if (!post.value) return;
+  const ok = await confirmDialog({
+    title: "删除分享",
+    message: "删除后无法恢复，确定删除这篇内容吗？",
+    confirmText: "确认删除",
+    danger: true,
+  });
+  if (!ok) return;
   try {
     await api(`/api/exchange/posts/${post.value.id}`, { method: "DELETE" });
     notify("内容已删除");
@@ -189,13 +212,8 @@ async function removePost() {
   }
 }
 
-async function sharePost() {
-  try {
-    await navigator.clipboard.writeText(window.location.href);
-    notify("页面链接已复制");
-  } catch {
-    notify("浏览器未允许复制链接", "error");
-  }
+function sharePost() {
+  shareOpen.value = true;
 }
 
 function openReport() {
@@ -318,6 +336,14 @@ onMounted(load);
         </div>
         <p v-else class="empty-inline">还没有评论，来留下第一句回应吧。</p>
       </section>
+
+      <ShareDialog
+        :open="shareOpen"
+        :title="post.title"
+        :target-path="`/exchange/${post.id}`"
+        :share-text="`【同好交流】${post.title}`"
+        @close="shareOpen = false"
+      />
 
       <ReportDialog
         :open="reportOpen"

@@ -2,10 +2,13 @@ package service
 
 import (
 	"context"
+	"regexp"
 	"strings"
 
 	"campus-fellow/server/internal/model"
 )
+
+var shareLinkPattern = regexp.MustCompile(`^/(mates|exchange)/[1-9][0-9]*$`)
 
 type Event struct {
 	Type           string              `json:"type"`
@@ -64,6 +67,14 @@ func (s *Service) SendMessage(ctx context.Context, user model.User, id int64, in
 		if !length(in.Content, 0, 2000) {
 			return model.Message{}, fail(400, "语音说明不能超过2000个字符")
 		}
+	case "share":
+		if !validShareLink(in.MediaURL) {
+			return model.Message{}, fail(400, "分享链接不正确")
+		}
+		if !length(in.Content, 1, 500) {
+			return model.Message{}, fail(400, "分享标题应为1—500个字符")
+		}
+		in.MediaDuration = nil
 	default:
 		return model.Message{}, fail(400, "不支持的消息类型")
 	}
@@ -72,9 +83,21 @@ func (s *Service) SendMessage(ctx context.Context, user model.User, id int64, in
 		return message, err
 	}
 	if s.Events != nil {
-		s.Events.Publish([]int64{c.UserAID, c.UserBID}, Event{Type: "message", ConversationID: id, Message: &message})
+		s.Events.Publish(c.MemberIDs, Event{Type: "message", ConversationID: id, Message: &message})
 	}
 	return message, nil
+}
+
+func validShareLink(url *string) bool {
+	if url == nil {
+		return false
+	}
+	value := strings.TrimSpace(*url)
+	if !shareLinkPattern.MatchString(value) {
+		return false
+	}
+	*url = value
+	return true
 }
 
 func validMediaURL(url *string) bool {
@@ -95,7 +118,7 @@ func (s *Service) ReadMessages(ctx context.Context, user model.User, id int64) (
 	}
 	updated, err := s.Repo.ReadMessages(ctx, id, user.ID)
 	if err == nil && s.Events != nil {
-		s.Events.Publish([]int64{c.UserAID, c.UserBID}, Event{Type: "read", ConversationID: id, ReaderID: user.ID})
+		s.Events.Publish(c.MemberIDs, Event{Type: "read", ConversationID: id, ReaderID: user.ID})
 	}
 	return updated, err
 }

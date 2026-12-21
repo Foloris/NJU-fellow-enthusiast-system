@@ -69,6 +69,14 @@ function resetPassword(email: string, emailCode: string, newPassword: string) {
   });
 }
 
+async function changePassword(currentPassword: string, newPassword: string) {
+  const data = await api<{ user: User }>("/api/auth/change-password", {
+    method: "POST",
+    body: JSON.stringify({ currentPassword, newPassword }),
+  });
+  state.user = data.user;
+}
+
 async function logout() {
   await api("/api/auth/logout", { method: "POST" });
   state.user = null;
@@ -89,6 +97,7 @@ export const auth = {
   sendEmailCode,
   sendPasswordResetCode,
   resetPassword,
+  changePassword,
   logout,
   updateUser,
 };

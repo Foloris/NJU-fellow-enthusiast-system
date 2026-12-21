@@ -4,6 +4,7 @@ import { computed, onBeforeUnmount, watch } from "vue";
 import { useRoute } from "vue-router";
 import AppHeader from "@/components/AppHeader.vue";
 import AppFooter from "@/components/AppFooter.vue";
+import ConfirmHost from "@/components/ConfirmHost.vue";
 import ToastHost from "@/components/ToastHost.vue";
 import { auth } from "@/stores/auth";
 import {
@@ -16,6 +17,9 @@ import {
 const route = useRoute();
 const chapter = computed(() =>
   /-(new|edit)$/.test(String(route.name)) ? "editor" : route.path.split("/")[1] || "home",
+);
+const mobileProfileBadge = computed(() =>
+  Math.max(notifications.unreadNotifications, notifications.pendingApplications),
 );
 
 watch(
@@ -66,12 +70,13 @@ onBeforeUnmount(() => {
     </RouterLink>
     <RouterLink v-if="auth.state.user" to="/profile">
       <UserRound :size="20" />
-      <span>我的<em v-if="notifications.pendingApplications > 0" class="nav-badge">{{ notifications.pendingApplications }}</em></span>
+      <span>我的<em v-if="mobileProfileBadge > 0" class="nav-badge">{{ mobileProfileBadge }}</em></span>
     </RouterLink>
     <RouterLink v-else to="/login">
       <LogIn :size="20" /><span>登录</span>
     </RouterLink>
   </nav>
+  <ConfirmHost />
   <ToastHost />
 </template>
 

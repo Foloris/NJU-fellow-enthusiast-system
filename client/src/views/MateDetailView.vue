@@ -16,19 +16,22 @@ import {
   MessageCircle,
   Pencil,
   Send,
+  Share2,
   Trash2,
   UserCheck,
   X,
 } from "lucide-vue-next";
 import { api } from "@/api";
 import { auth } from "@/stores/auth";
+import { confirmDialog } from "@/stores/confirm";
 import { refreshNotifications } from "@/stores/notifications";
 import { notify } from "@/stores/toast";
-import type { Application, MatePost } from "@/types";
+import type { Application, MatePost, MateTeamInfo } from "@/types";
 import Avatar from "@/components/Avatar.vue";
 import LoadingBlock from "@/components/LoadingBlock.vue";
 import Modal from "@/components/Modal.vue";
 import ReportDialog from "@/components/ReportDialog.vue";
+import ShareDialog from "@/components/ShareDialog.vue";
 import { formatDateTime } from "@/utils/date";
 
 const route = useRoute();
@@ -36,8 +39,10 @@ const router = useRouter();
 const loading = ref(true);
 const mate = ref<MatePost | null>(null);
 const applications = ref<Application[]>([]);
+const team = ref<MateTeamInfo | null>(null);
 const applyOpen = ref(false);
 const reportOpen = ref(false);
+const shareOpen = ref(false);
 const applicationMessage = ref("");
 const submitting = ref(false);
 const processingId = ref<number | null>(null);
@@ -51,6 +56,8 @@ const favoriting = ref(false);
 const cancelOpen = ref(false);
 const cancelReason = ref("");
 const cancelling = ref(false);
+const joiningGroup = ref(false);
+const leavingGroup = ref(false);
 
 const canManage = computed(
   () =>
@@ -75,20 +82,34 @@ const statusText = computed(() => {
   return "招募中";
 });
 
+async function loadTeam(postId: number) {
+  try {
+    team.value = await api<MateTeamInfo>(`/api/mates/${postId}/team`);
+  } catch {
+    team.value = null;
+  }
+}
+
 async function load() {
   loading.value = true;
+  team.value = null;
   try {
     const data = await api<{ post: MatePost }>(`/api/mates/${route.params.id}`);
     mate.value = data.post;
-    if (
-      data.post.author.id === auth.state.user?.id ||
-      auth.state.user?.role === "admin"
-    ) {
-      const applicationData = await api<{ items: Application[] }>(
-        `/api/mates/${data.post.id}/applications`,
+    const isAdmin = auth.state.user?.role === "admin";
+    const isMember = data.post.isOwner || data.post.myApplicationStatus === "accepted" || isAdmin;
+    const tasks: Promise<unknown>[] = [];
+    if (data.post.author.id === auth.state.user?.id || isAdmin) {
+      tasks.push(
+        api<{ items: Application[] }>(`/api/mates/${data.post.id}/applications`).then((res) => {
+          applications.value = res.items;
+        }),
       );
-      applications.value = applicationData.items;
     }
+    if (auth.state.user && isMember) {
+      tasks.push(loadTeam(data.post.id));
+    }
+    if (tasks.length) await Promise.all(tasks);
   } catch (error) {
     notify(error instanceof Error ? error.message : "搭子加载失败", "error");
     router.replace("/mates");
@@ -142,6 +163,7 @@ async function processApplication(application: Application, action: "accept" | "
       if (mate.value.acceptedCount >= mate.value.capacity) {
         mate.value.isClosed = true;
       }
+      void loadTeam(mate.value.id);
     }
     void refreshNotifications();
     notify(action === "accept" ? "已同意申请，可以开始私聊" : "已拒绝这条申请");
@@ -193,9 +215,57 @@ async function saveNotice() {
   }
 }
 
+async function joinGroupChat() {
+  if (!mate.value || joiningGroup.value) return;
+  joiningGroup.value = true;
+  try {
+    const groupChat = await api<{ conversationId: number | null; joined: boolean; memberCount: number }>(
+      `/api/mates/${mate.value.id}/group-chat/join`,
+      { method: "POST" },
+    );
+    if (team.value) {
+      team.value.groupChat = groupChat;
+    } else {
+      await loadTeam(mate.value.id);
+    }
+    void refreshNotifications();
+    notify("已加入活动群聊");
+  } catch (error) {
+    notify(error instanceof Error ? error.message : "加入群聊失败", "error");
+  } finally {
+    joiningGroup.value = false;
+  }
+}
+
+async function leaveGroupChat() {
+  if (!mate.value || leavingGroup.value) return;
+  const ok = await confirmDialog({
+    title: "退出活动群聊",
+    message: "退出后将不再收到群消息提醒，但不会取消你的活动报名名额，后续仍可随时重新加入。",
+    confirmText: "退出群聊",
+  });
+  if (!ok) return;
+  leavingGroup.value = true;
+  try {
+    await api(`/api/mates/${mate.value.id}/group-chat/leave`, { method: "POST" });
+    await loadTeam(mate.value.id);
+    void refreshNotifications();
+    notify("已退出活动群聊，报名名额不受影响");
+  } catch (error) {
+    notify(error instanceof Error ? error.message : "退出群聊失败", "error");
+  } finally {
+    leavingGroup.value = false;
+  }
+}
+
 async function withdrawMyApplication() {
   if (!mate.value || withdrawing.value) return;
-  if (!window.confirm("确定撤回这条同行申请吗？")) return;
+  const ok = await confirmDialog({
+    title: "撤回同行申请",
+    message: "确定撤回这条同行申请吗？",
+    confirmText: "确认撤回",
+  });
+  if (!ok) return;
   withdrawing.value = true;
   try {
     const sent = await api<{ items: { id: number; post: { id: number }; status: string }[] }>(
@@ -221,7 +291,13 @@ async function withdrawMyApplication() {
 
 async function leaveMate() {
   if (!mate.value || leaving.value) return;
-  if (!window.confirm("确定退出这个活动吗？退出后将自动释放 1 个招募名额。")) return;
+  const ok = await confirmDialog({
+    title: "退出活动",
+    message: "确定退出这个活动吗？退出后将自动释放 1 个招募名额，并退出对应活动群聊。",
+    confirmText: "确认退出",
+    danger: true,
+  });
+  if (!ok) return;
   leaving.value = true;
   try {
     await api(`/api/mates/${mate.value.id}/leave`, { method: "POST" });
@@ -278,7 +354,14 @@ async function toggleFavorite() {
 }
 
 async function removeMate() {
-  if (!mate.value || !window.confirm("删除后无法恢复，确定删除这个搭子邀请吗？")) return;
+  if (!mate.value) return;
+  const ok = await confirmDialog({
+    title: "删除搭子邀请",
+    message: "删除后无法恢复，确定删除这个搭子邀请吗？",
+    confirmText: "确认删除",
+    danger: true,
+  });
+  if (!ok) return;
   try {
     await api(`/api/mates/${mate.value.id}`, { method: "DELETE" });
     notify("搭子邀请已删除");
@@ -325,16 +408,25 @@ onMounted(load);
                   <span>@{{ mate.author.username }} · 发布于 {{ formatDateTime(mate.createdAt) }}</span>
                 </div>
               </RouterLink>
-              <button
-                type="button"
-                class="button secondary button-small ui-inline"
-                :class="{ active: mate.favorited }"
-                :disabled="favoriting"
-                @click="toggleFavorite"
-              >
-                <Bookmark :size="15" />
-                {{ mate.favorited ? "已收藏" : "收藏" }} ({{ mate.favoriteCount }})
-              </button>
+              <div class="ui-row" style="gap: 8px">
+                <button
+                  type="button"
+                  class="button secondary button-small ui-inline"
+                  @click="shareOpen = true"
+                >
+                  <Share2 :size="15" /> 分享
+                </button>
+                <button
+                  type="button"
+                  class="button secondary button-small ui-inline"
+                  :class="{ active: mate.favorited }"
+                  :disabled="favoriting"
+                  @click="toggleFavorite"
+                >
+                  <Bookmark :size="15" />
+                  {{ mate.favorited ? "已收藏" : "收藏" }} ({{ mate.favoriteCount }})
+                </button>
+              </div>
             </div>
           </header>
 
@@ -393,16 +485,64 @@ onMounted(load);
             v-if="mate.isOwner || mate.myApplicationStatus === 'accepted'"
             class="team-notice-card"
           >
-            <div class="team-notice-head">
-              <strong>成团集合公告（仅已通过成员可见）</strong>
-              <button
-                v-if="mate.isOwner && !editingNotice"
-                type="button"
-                class="button secondary button-small"
-                @click="startEditNotice"
-              >
-                {{ mate.teamNotice ? "编辑公告" : "发布集合公告" }}
-              </button>
+            <div class="team-notice-head ui-wrap">
+              <strong>成团小队与集合公告（仅已通过成员可见）</strong>
+              <div class="ui-row" style="gap: 8px">
+                <template v-if="team">
+                  <button
+                    v-if="!team.groupChat.joined"
+                    type="button"
+                    class="button button-small ui-inline"
+                    :disabled="joiningGroup"
+                    @click="joinGroupChat"
+                  >
+                    <Users :size="14" /> {{ joiningGroup ? "加入中…" : "加入活动群聊" }}
+                  </button>
+                  <template v-else>
+                    <RouterLink
+                      v-if="team.groupChat.conversationId"
+                      class="button button-small ui-inline"
+                      :to="`/messages?c=${team.groupChat.conversationId}`"
+                    >
+                      <MessageCircle :size="14" /> 进入群聊 ({{ team.groupChat.memberCount }})
+                    </RouterLink>
+                    <button
+                      type="button"
+                      class="button secondary button-small ui-inline"
+                      :disabled="leavingGroup"
+                      @click="leaveGroupChat"
+                    >
+                      退出群聊
+                    </button>
+                  </template>
+                </template>
+                <button
+                  v-if="mate.isOwner && !editingNotice"
+                  type="button"
+                  class="button secondary button-small"
+                  @click="startEditNotice"
+                >
+                  {{ mate.teamNotice ? "编辑公告" : "发布集合公告" }}
+                </button>
+              </div>
+            </div>
+            <div v-if="team?.members.length" class="team-members-row">
+              <span class="team-members-label">已成团成员（{{ team.members.length }}）</span>
+              <div class="team-members-list">
+                <RouterLink
+                  v-for="member in team.members"
+                  :key="member.id"
+                  :to="`/users/${member.id}`"
+                  class="team-member-chip"
+                >
+                  <Avatar :user="member" :size="26" />
+                  <span>{{ member.nickname }}</span>
+                  <em v-if="member.id === mate.author.id">发起人</em>
+                </RouterLink>
+              </div>
+              <small v-if="!team.groupChat.joined" class="muted">
+                活动群聊遵循自主加入原则，需要交流集合细节时可点击上方「加入活动群聊」。
+              </small>
             </div>
             <div v-if="editingNotice" class="team-notice-editor">
               <textarea
@@ -473,10 +613,28 @@ onMounted(load);
             <RouterLink
               v-if="applications.length === 0"
               class="button full-button ui-inline"
-              to="/messages"
+              :to="mate.myConversationId ? `/messages?c=${mate.myConversationId}` : '/messages'"
             >
-              <MessageCircle :size="17" /> 前往私信
+              <MessageCircle :size="17" /> 私信发起人
             </RouterLink>
+            <template v-if="team">
+              <button
+                v-if="!team.groupChat.joined"
+                type="button"
+                class="button secondary full-button ui-inline"
+                :disabled="joiningGroup"
+                @click="joinGroupChat"
+              >
+                <Users :size="16" /> {{ joiningGroup ? "加入中…" : "加入活动群聊（可选）" }}
+              </button>
+              <RouterLink
+                v-else-if="team.groupChat.conversationId"
+                class="button secondary full-button ui-inline"
+                :to="`/messages?c=${team.groupChat.conversationId}`"
+              >
+                <Users :size="16" /> 进入活动群聊 ({{ team.groupChat.memberCount }})
+              </RouterLink>
+            </template>
             <button
               v-if="!mate.isEnded"
               type="button"
@@ -621,6 +779,14 @@ onMounted(load);
         </form>
       </Modal>
 
+      <ShareDialog
+        :open="shareOpen"
+        :title="mate.title"
+        :target-path="`/mates/${mate.id}`"
+        :share-text="`【找搭子】${mate.title}${mate.location ? ' · ' + mate.location : ''}（${mate.duration}）`"
+        @close="shareOpen = false"
+      />
+
       <ReportDialog
         :open="reportOpen"
         target-type="mate"
@@ -649,6 +815,53 @@ onMounted(load);
 .mate-cancelled-banner p {
   margin: 4px 0 0;
   font-size: 13px;
+}
+
+.team-members-row {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px dashed rgba(107, 50, 119, 0.2);
+}
+
+.team-members-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--primary-dark);
+}
+
+.team-members-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.team-member-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 3px 3px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid rgba(107, 50, 119, 0.16);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.team-member-chip:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.team-member-chip em {
+  font-style: normal;
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary-dark);
 }
 </style>
 

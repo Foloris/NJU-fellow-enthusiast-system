@@ -10,18 +10,22 @@ import {
 import { useRoute, useRouter } from "vue-router";
 import {
   ArrowLeft,
+  ArrowUpRight,
   Flag,
   Image as ImageIcon,
   LoaderCircle,
+  LogOut,
   MessageCircle,
   Mic,
   Pause,
   Play,
   Send,
   ShieldCheck,
+  Users,
 } from "lucide-vue-next";
 import { api, uploadAudio, uploadImage } from "@/api";
 import { auth } from "@/stores/auth";
+import { confirmDialog } from "@/stores/confirm";
 import { refreshNotifications } from "@/stores/notifications";
 import { notify } from "@/stores/toast";
 import type { ChatMessage, Conversation } from "@/types";
@@ -64,7 +68,9 @@ const reportOpen = ref(false);
 const reportMessageId = ref(0);
 
 const imageInput = ref<HTMLInputElement | null>(null);
+const audioFileInput = ref<HTMLInputElement | null>(null);
 const uploadingImage = ref(false);
+const uploadingAudio = ref(false);
 const previewImage = ref<string | null>(null);
 
 const recording = ref(false);
@@ -249,10 +255,53 @@ function releaseStream() {
   recordStream = null;
 }
 
+function readAudioDuration(file: File): Promise<number> {
+  return new Promise((resolve) => {
+    const objectUrl = URL.createObjectURL(file);
+    const probe = new Audio();
+    const finish = (seconds: number) => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(Math.max(1, Math.min(120, Math.round(seconds) || 1)));
+    };
+    probe.preload = "metadata";
+    probe.onloadedmetadata = () => finish(probe.duration);
+    probe.onerror = () => finish(1);
+    probe.src = objectUrl;
+  });
+}
+
+async function onAudioFileSelected(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file || !selectedId.value) return;
+  if (file.size > 5 * 1024 * 1024) {
+    notify("语音文件不能超过5MB", "error");
+    input.value = "";
+    return;
+  }
+  uploadingAudio.value = true;
+  try {
+    const duration = await readAudioDuration(file);
+    const { url } = await uploadAudio(file);
+    await postMessage({ type: "audio", mediaUrl: url, mediaDuration: duration });
+  } catch (error) {
+    notify(error instanceof Error ? error.message : "语音发送失败", "error");
+  } finally {
+    uploadingAudio.value = false;
+    input.value = "";
+  }
+}
+
 async function startRecording() {
-  if (recording.value || sending.value || !selectedId.value) return;
+  if (recording.value || sending.value || uploadingAudio.value || !selectedId.value) return;
+  if (!window.isSecureContext) {
+    notify("当前为非 HTTPS 环境，浏览器限制在线录音；已为你打开本地语音文件选择", "error");
+    audioFileInput.value?.click();
+    return;
+  }
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
-    notify("当前浏览器不支持录音，请使用较新的 Chrome、Edge 或 Firefox", "error");
+    notify("当前浏览器不支持在线录音；已为你打开本地语音文件选择", "error");
+    audioFileInput.value?.click();
     return;
   }
   try {
@@ -370,6 +419,26 @@ function backToList() {
   router.replace({ query: {} });
 }
 
+async function leaveSelectedGroup() {
+  if (!selected.value || selected.value.kind !== "group" || !selected.value.matePostId) return;
+  const ok = await confirmDialog({
+    title: "退出活动群聊",
+    message: "退出后将不再收到群消息提醒，但不会取消你的活动报名名额，可在活动详情页重新加入。",
+    confirmText: "退出群聊",
+  });
+  if (!ok) return;
+  const convId = selected.value.id;
+  try {
+    await api(`/api/mates/${selected.value.matePostId}/group-chat/leave`, { method: "POST" });
+    conversations.value = conversations.value.filter((item) => item.id !== convId);
+    backToList();
+    void refreshNotifications();
+    notify("已退出活动群聊");
+  } catch (error) {
+    notify(error instanceof Error ? error.message : "退出群聊失败", "error");
+  }
+}
+
 watch(
   () => route.query.c,
   (value) => {
@@ -416,10 +485,16 @@ onBeforeUnmount(() => {
           :class="{ active: conversation.id === selectedId }"
           @click="openConversation(conversation.id)"
         >
-          <Avatar :user="conversation.otherUser" :size="44" />
+          <span v-if="conversation.kind === 'group'" class="group-chat-avatar" aria-hidden="true">
+            <Users :size="20" />
+          </span>
+          <Avatar v-else :user="conversation.otherUser" :size="44" />
           <div class="conversation-copy">
             <div>
-              <strong>{{ conversation.otherUser.nickname }}</strong>
+              <strong>
+                {{ conversation.kind === "group" ? "活动群聊" : conversation.otherUser.nickname }}
+                <em v-if="conversation.kind === 'group'" class="group-pill">群 · {{ conversation.memberCount }}</em>
+              </strong>
               <span>{{ relativeTime(conversation.lastMessageAt) }}</span>
             </div>
             <p class="ui-ellipsis">{{ conversation.lastMessage }}</p>
@@ -434,19 +509,39 @@ onBeforeUnmount(() => {
       <section v-if="selected" class="chat-panel ui-stack">
         <header class="chat-header ui-row">
           <button class="chat-back" @click="backToList"><ArrowLeft :size="20" /></button>
-          <Avatar :user="selected.otherUser" :size="38" />
-          <div>
-            <RouterLink :to="`/users/${selected.otherUser.id}`"><strong>{{ selected.otherUser.nickname }}</strong></RouterLink>
+          <span v-if="selected.kind === 'group'" class="group-chat-avatar sm" aria-hidden="true">
+            <Users :size="18" />
+          </span>
+          <Avatar v-else :user="selected.otherUser" :size="38" />
+          <div class="chat-header-meta">
+            <RouterLink v-if="selected.kind === 'group' && selected.matePostId" :to="`/mates/${selected.matePostId}`">
+              <strong>活动群聊 · {{ selected.memberCount }} 人</strong>
+            </RouterLink>
+            <RouterLink v-else :to="`/users/${selected.otherUser.id}`"><strong>{{ selected.otherUser.nickname }}</strong></RouterLink>
             <span class="ui-ellipsis">{{ selected.postTitle }}</span>
           </div>
-          <span class="online-dot ui-inline">实时消息</span>
+          <button
+            v-if="selected.kind === 'group'"
+            type="button"
+            class="button secondary button-small chat-leave-btn"
+            @click="leaveSelectedGroup"
+          >
+            <LogOut :size="14" /> 退出群聊
+          </button>
+          <span v-else class="online-dot ui-inline">实时消息</span>
         </header>
 
         <div ref="chatBody" class="chat-body">
           <LoadingBlock v-if="loadingMessages" variant="bubbles" text="正在加载消息…" />
           <div v-else class="chat-intro ui-row">
             <MessageCircle :size="22" />
-            <p>你们的申请已通过。友善沟通，尊重彼此的时间与边界。</p>
+            <p>
+              {{
+                selected.kind === "group"
+                  ? "这是本活动的自主群聊。退出群聊不会取消你的报名名额。"
+                  : "你们的申请已通过。友善沟通，尊重彼此的时间与边界。"
+              }}
+            </p>
           </div>
           <div
             v-for="message in messages"
@@ -460,9 +555,26 @@ onBeforeUnmount(() => {
               :size="30"
             />
             <div class="message-bubble-wrap">
+              <span
+                v-if="selected.kind === 'group' && message.sender.id !== auth.state.user?.id"
+                class="group-sender-name"
+              >
+                {{ message.sender.nickname }}
+              </span>
               <div class="message-bubble" :class="{ 'media-bubble': message.type !== 'text' }">
+                <RouterLink
+                  v-if="message.type === 'share' && message.mediaUrl"
+                  class="bubble-share"
+                  :to="message.mediaUrl"
+                >
+                  <span class="bubble-share-badge">
+                    {{ message.mediaUrl.startsWith("/mates/") ? "搭子邀请" : "同好交流" }}
+                  </span>
+                  <strong>{{ message.content }}</strong>
+                  <span class="bubble-share-foot">查看详情 <ArrowUpRight :size="13" /></span>
+                </RouterLink>
                 <button
-                  v-if="message.type === 'image' && message.mediaUrl"
+                  v-else-if="message.type === 'image' && message.mediaUrl"
                   type="button"
                   class="bubble-image"
                   aria-label="查看大图"
@@ -491,7 +603,7 @@ onBeforeUnmount(() => {
                   </span>
                   <span class="audio-duration">{{ message.mediaDuration ?? 0 }}&quot;</span>
                 </div>
-                <p v-if="message.content">{{ message.content }}</p>
+                <p v-if="message.content && message.type !== 'share'">{{ message.content }}</p>
               </div>
               <div class="message-time ui-row">
                 <span>{{ formatDateTime(message.createdAt) }}</span>
@@ -535,12 +647,20 @@ onBeforeUnmount(() => {
           <button
             type="button"
             class="composer-tool"
-            aria-label="录制语音"
-            :disabled="sending"
+            aria-label="录制或上传语音"
+            :disabled="sending || uploadingAudio"
             @click="startRecording"
           >
-            <Mic :size="19" />
+            <LoaderCircle v-if="uploadingAudio" class="spin" :size="19" />
+            <Mic v-else :size="19" />
           </button>
+          <input
+            ref="audioFileInput"
+            class="sr-only"
+            type="file"
+            accept="audio/*"
+            @change="onAudioFileSelected"
+          />
           <button
             class="composer-send"
             :disabled="sending || !draft.trim()"
@@ -581,3 +701,97 @@ onBeforeUnmount(() => {
     </div>
   </div>
 </template>
+
+<style scoped>
+.group-chat-avatar {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary-dark);
+}
+
+.group-chat-avatar.sm {
+  width: 38px;
+  height: 38px;
+}
+
+.group-pill {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary-dark);
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.chat-header-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.chat-leave-btn {
+  flex: none;
+  white-space: nowrap;
+}
+
+.group-sender-name {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.bubble-share {
+  display: grid;
+  gap: 5px;
+  min-width: 210px;
+  max-width: 280px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid rgba(107, 50, 119, 0.18);
+  color: var(--ink);
+  text-decoration: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.bubble-share:hover {
+  border-color: var(--primary);
+  box-shadow: 0 4px 12px rgba(71, 48, 54, 0.08);
+}
+
+.bubble-share-badge {
+  justify-self: start;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary-dark);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.bubble-share strong {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.bubble-share-foot {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--primary);
+  font-weight: 600;
+}
+</style>

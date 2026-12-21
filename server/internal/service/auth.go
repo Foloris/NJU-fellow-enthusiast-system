@@ -16,9 +16,10 @@ import (
 )
 
 type claims struct {
-	ID       int64  `json:"id"`
-	Username string `json:"username"`
-	Role     string `json:"role"`
+	ID           int64  `json:"id"`
+	Username     string `json:"username"`
+	Role         string `json:"role"`
+	TokenVersion int    `json:"tv,omitempty"`
 	jwt.RegisteredClaims
 }
 
@@ -27,26 +28,34 @@ type Tokens struct{ secret []byte }
 func NewTokens(secret string) *Tokens { return &Tokens{secret: []byte(secret)} }
 func (t *Tokens) Sign(user model.User) (string, error) {
 	now := time.Now()
-	c := claims{ID: user.ID, Username: user.Username, Role: user.Role, RegisteredClaims: jwt.RegisteredClaims{Subject: strconv.FormatInt(user.ID, 10), IssuedAt: jwt.NewNumericDate(now), ExpiresAt: jwt.NewNumericDate(now.Add(7 * 24 * time.Hour))}}
+	tv := user.TokenVersion
+	if tv < 1 {
+		tv = 1
+	}
+	c := claims{ID: user.ID, Username: user.Username, Role: user.Role, TokenVersion: tv, RegisteredClaims: jwt.RegisteredClaims{Subject: strconv.FormatInt(user.ID, 10), IssuedAt: jwt.NewNumericDate(now), ExpiresAt: jwt.NewNumericDate(now.Add(7 * 24 * time.Hour))}}
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, c).SignedString(t.secret)
 }
 func (t *Tokens) Verify(raw string) (int64, error) {
+	id, _, err := t.VerifySession(raw)
+	return id, err
+}
+func (t *Tokens) VerifySession(raw string) (int64, int, error) {
 	c := &claims{}
 	token, err := jwt.ParseWithClaims(raw, c, func(_ *jwt.Token) (any, error) { return t.secret, nil }, jwt.WithValidMethods([]string{"HS256"}), jwt.WithExpirationRequired())
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	if !token.Valid || c.ID < 1 {
-		return 0, errors.New("invalid token")
+		return 0, 0, errors.New("invalid token")
 	}
-	return c.ID, nil
+	return c.ID, c.TokenVersion, nil
 }
 
 func (s *Service) Authenticate(ctx context.Context, raw string) (*model.User, error) {
 	if raw == "" {
 		return nil, nil
 	}
-	id, err := s.Tokens.Verify(raw)
+	id, tv, err := s.Tokens.VerifySession(raw)
 	if err != nil {
 		return nil, nil
 	}
@@ -58,6 +67,9 @@ func (s *Service) Authenticate(ctx context.Context, raw string) (*model.User, er
 		return nil, err
 	}
 	if u.Status != "active" {
+		return nil, nil
+	}
+	if tv != 0 && u.TokenVersion != tv {
 		return nil, nil
 	}
 	u.Status = ""
@@ -79,6 +91,39 @@ type ProfileInput struct {
 	Nickname string  `json:"nickname"`
 	Bio      string  `json:"bio"`
 	Avatar   *string `json:"avatar"`
+}
+type ChangePasswordInput struct {
+	CurrentPassword string `json:"currentPassword"`
+	NewPassword     string `json:"newPassword"`
+}
+
+func (s *Service) ChangePassword(ctx context.Context, user model.User, in ChangePasswordInput) (model.User, error) {
+	if in.CurrentPassword == "" {
+		return model.User{}, fail(400, "请输入当前密码")
+	}
+	if !length(in.NewPassword, 8, 72) || len(in.NewPassword) > 72 {
+		return model.User{}, fail(400, "新密码至少8个字符，且不超过72字节")
+	}
+	if in.CurrentPassword == in.NewPassword {
+		return model.User{}, fail(400, "新密码不能与当前密码相同")
+	}
+	current, err := s.Repo.UserByID(ctx, user.ID)
+	if err != nil {
+		return model.User{}, missing(err, "用户不存在")
+	}
+	if bcrypt.CompareHashAndPassword([]byte(current.PasswordHash), []byte(in.CurrentPassword)) != nil {
+		return model.User{}, fail(401, "当前密码不正确")
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(in.NewPassword), 12)
+	if err != nil {
+		return model.User{}, err
+	}
+	updated, err := s.Repo.UpdatePassword(ctx, user.ID, string(hash))
+	if err != nil {
+		return model.User{}, err
+	}
+	updated.Status = ""
+	return updated, nil
 }
 
 var usernamePattern = regexp.MustCompile(`^[A-Za-z0-9_\x{4e00}-\x{9fa5}]+$`)

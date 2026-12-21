@@ -16,6 +16,7 @@ import {
 } from "lucide-vue-next";
 import { api } from "@/api";
 import { auth } from "@/stores/auth";
+import { confirmDialog } from "@/stores/confirm";
 import { refreshNotifications } from "@/stores/notifications";
 import { notify } from "@/stores/toast";
 import type { ExchangePost, FavoritesPayload, MatePost, Paginated } from "@/types";
@@ -44,6 +45,12 @@ const validTabs: ProfileTab[] = ["overview", "posts", "mates", "applications", "
 const activeTab = ref<ProfileTab>(validTabs.includes(route.query.tab as ProfileTab) ? route.query.tab as ProfileTab : "overview");
 const loading = ref(true);
 const saving = ref(false);
+const changingPassword = ref(false);
+const passwordForm = reactive({
+  currentPassword: "",
+  newPassword: "",
+  confirmPassword: "",
+});
 const applicationFilter = ref<"all" | "sent" | "received">("all");
 const favoriteFilter = ref<"all" | "posts" | "mates">("all");
 const posts = ref<ExchangePost[]>([]);
@@ -117,8 +124,37 @@ function isReceived(application: ApplicationSummary) {
   return receivedApplications.value.some((item) => item.id === application.id);
 }
 
+async function savePassword() {
+  if (changingPassword.value) return;
+  if (passwordForm.newPassword.length < 8) {
+    notify("新密码至少需要 8 位字符", "error");
+    return;
+  }
+  if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+    notify("两次输入的新密码不一致", "error");
+    return;
+  }
+  changingPassword.value = true;
+  try {
+    await auth.changePassword(passwordForm.currentPassword, passwordForm.newPassword);
+    passwordForm.currentPassword = "";
+    passwordForm.newPassword = "";
+    passwordForm.confirmPassword = "";
+    notify("密码已修改，其他设备登录态已自动失效");
+  } catch (error) {
+    notify(error instanceof Error ? error.message : "密码修改失败", "error");
+  } finally {
+    changingPassword.value = false;
+  }
+}
+
 async function withdrawApplication(application: ApplicationSummary) {
-  if (!window.confirm(`确定撤回对「${application.post.title}」的申请吗？`)) return;
+  const ok = await confirmDialog({
+    title: "撤回申请",
+    message: `确定撤回对「${application.post.title}」的申请吗？`,
+    confirmText: "确认撤回",
+  });
+  if (!ok) return;
   try {
     await api(`/api/mates/applications/${application.id}`, { method: "DELETE" });
     sentApplications.value = sentApplications.value.filter((item) => item.id !== application.id);
@@ -130,7 +166,13 @@ async function withdrawApplication(application: ApplicationSummary) {
 }
 
 async function leaveActivity(application: ApplicationSummary) {
-  if (!window.confirm(`确定退出「${application.post.title}」吗？退出后将释放 1 个招募名额。`)) return;
+  const ok = await confirmDialog({
+    title: "退出活动",
+    message: `确定退出「${application.post.title}」吗？退出后将释放 1 个招募名额。`,
+    confirmText: "确认退出",
+    danger: true,
+  });
+  if (!ok) return;
   try {
     await api(`/api/mates/${application.post.id}/leave`, { method: "POST" });
     application.status = "left";
@@ -336,23 +378,46 @@ onMounted(load);
         </EmptyState>
       </template>
 
-      <form v-if="activeTab === 'edit' && auth.state.user" class="profile-edit-card stack-form ui-panel ui-stack" @submit.prevent="saveProfile">
-        <div class="profile-edit-heading ui-between">
-          <div><strong>编辑个人信息</strong><span>更新你的校园名片</span></div>
-          <ImageUpload v-model="profileForm.avatar" />
-        </div>
-        <label>
-          <span>昵称</span>
-          <input v-model="profileForm.nickname" maxlength="30" required />
-        </label>
-        <label>
-          <span>个人简介</span>
-          <textarea v-model="profileForm.bio" rows="3" maxlength="200" placeholder="介绍一下你的兴趣或最近在做的事" />
-        </label>
-        <button class="button button-small ui-inline" :disabled="saving">
-          <Save :size="15" /> {{ saving ? "保存中…" : "保存资料" }}
-        </button>
-      </form>
+      <template v-if="activeTab === 'edit' && auth.state.user">
+        <form class="profile-edit-card stack-form ui-panel ui-stack" @submit.prevent="saveProfile">
+          <div class="profile-edit-heading ui-between">
+            <div><strong>编辑个人信息</strong><span>更新你的校园名片</span></div>
+            <ImageUpload v-model="profileForm.avatar" />
+          </div>
+          <label>
+            <span>昵称</span>
+            <input v-model="profileForm.nickname" maxlength="30" required />
+          </label>
+          <label>
+            <span>个人简介</span>
+            <textarea v-model="profileForm.bio" rows="3" maxlength="200" placeholder="介绍一下你的兴趣或最近在做的事" />
+          </label>
+          <button class="button button-small ui-inline" :disabled="saving">
+            <Save :size="15" /> {{ saving ? "保存中…" : "保存资料" }}
+          </button>
+        </form>
+
+        <form class="profile-edit-card stack-form ui-panel ui-stack" style="margin-top: 20px" @submit.prevent="savePassword">
+          <div class="profile-edit-heading ui-between">
+            <div><strong>账号安全 · 修改密码</strong><span>修改后其他设备的登录状态会立即失效</span></div>
+          </div>
+          <label>
+            <span>当前密码</span>
+            <input v-model="passwordForm.currentPassword" type="password" required autocomplete="current-password" placeholder="请输入当前登录密码" />
+          </label>
+          <label>
+            <span>新密码</span>
+            <input v-model="passwordForm.newPassword" type="password" minlength="8" maxlength="72" required autocomplete="new-password" placeholder="至少 8 位字符" />
+          </label>
+          <label>
+            <span>确认新密码</span>
+            <input v-model="passwordForm.confirmPassword" type="password" minlength="8" maxlength="72" required autocomplete="new-password" placeholder="请再次输入新密码" />
+          </label>
+          <button class="button secondary button-small ui-inline" :disabled="changingPassword">
+            <Save :size="15" /> {{ changingPassword ? "更新中…" : "更新密码" }}
+          </button>
+        </form>
+      </template>
     </template>
   </div>
 </template>

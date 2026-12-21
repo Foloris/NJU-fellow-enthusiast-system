@@ -10,12 +10,17 @@ import (
 
 func TestTokensRejectInvalidSessions(t *testing.T) {
 	tokens := NewTokens("test-secret-with-at-least-thirty-two-bytes")
-	raw, err := tokens.Sign(model.User{ID: 42, Username: "alice", Role: "user"})
+	raw, err := tokens.Sign(model.User{ID: 42, Username: "alice", Role: "user", TokenVersion: 3})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if id, err := tokens.Verify(raw); err != nil || id != 42 {
-		t.Fatalf("roundtrip: id=%d err=%v", id, err)
+	if id, tv, err := tokens.VerifySession(raw); err != nil || id != 42 || tv != 3 {
+		t.Fatalf("roundtrip: id=%d tv=%d err=%v", id, tv, err)
+	}
+	goodShare := "/mates/12"
+	badShare := "https://evil.example/mates/12"
+	if !validShareLink(&goodShare) || validShareLink(&badShare) {
+		t.Fatal("share link validation mismatch")
 	}
 	if _, err := NewTokens("different-secret-with-at-least-thirty-two-bytes").Verify(raw); err == nil {
 		t.Fatal("accepted signature from another secret")
@@ -100,10 +105,14 @@ func TestContactsAreRestricted(t *testing.T) {
 		{"guest", model.User{}, nil, false}, {"pending", model.User{ID: 2}, &pending, false}, {"accepted", model.User{ID: 2}, &accepted, true}, {"owner", model.User{ID: 1}, nil, true}, {"admin", model.User{ID: 3, Role: "admin"}, nil, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			post := model.Mate{AuthorID: 1, Contact: &contact, MyApplicationStatus: tc.status}
+			convID := int64(99)
+			post := model.Mate{AuthorID: 1, Contact: &contact, MyApplicationStatus: tc.status, MyConversationID: &convID}
 			protectContact(&post, tc.user)
 			if (post.Contact != nil) != tc.visible {
 				t.Fatal("contact visibility mismatch")
+			}
+			if (post.MyConversationID != nil) != tc.visible {
+				t.Fatal("conversation visibility mismatch")
 			}
 			if !tc.visible && post.ContactHint == nil {
 				t.Fatal("missing contact hint")

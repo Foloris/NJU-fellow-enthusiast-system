@@ -3,22 +3,37 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"time"
 
 	"campus-fellow/server/internal/model"
 )
 
-func (r *Repository) CreateNotification(ctx context.Context, userID int64, category, kind, title, body, link string, actorID *int64) (model.Notification, error) {
+func (r *Repository) CreateNotification(ctx context.Context, userID int64, category, kind, title, body, link string, actorID *int64) (model.Notification, bool, error) {
+	if actorID != nil && (kind == "post_liked" || kind == "comment_liked") {
+		existing, err := scanNotification(r.db.QueryRowContext(
+			ctx,
+			notificationSelect+"WHERE n.user_id=? AND n.actor_id=? AND n.kind=? AND n.link=? ORDER BY n.id DESC LIMIT 1",
+			userID, *actorID, kind, link,
+		))
+		if err == nil {
+			return existing, false, nil
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return model.Notification{}, false, err
+		}
+	}
 	result, err := r.db.ExecContext(ctx, `INSERT INTO notifications(user_id,category,kind,title,body,link,actor_id) VALUES (?,?,?,?,?,?,?)`,
 		userID, category, kind, title, body, link, actorID)
 	if err != nil {
-		return model.Notification{}, err
+		return model.Notification{}, false, err
 	}
 	id, err := result.LastInsertId()
 	if err != nil {
-		return model.Notification{}, err
+		return model.Notification{}, false, err
 	}
-	return r.notificationByID(ctx, id, userID)
+	item, err := r.notificationByID(ctx, id, userID)
+	return item, err == nil, err
 }
 
 func scanNotification(row scanner) (model.Notification, error) {

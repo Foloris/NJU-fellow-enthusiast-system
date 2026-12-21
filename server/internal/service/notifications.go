@@ -19,9 +19,12 @@ func (s *Service) notifyUser(ctx context.Context, userID int64, category, kind, 
 			return
 		}
 	}
-	item, err := s.Repo.CreateNotification(ctx, userID, category, kind, title, body, link, actorID)
+	item, created, err := s.Repo.CreateNotification(ctx, userID, category, kind, title, body, link, actorID)
 	if err != nil {
 		slog.Error("create notification failed", "userId", userID, "kind", kind, "error", err)
+		return
+	}
+	if !created {
 		return
 	}
 	if s.Events != nil {
