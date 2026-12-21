@@ -33,7 +33,7 @@
 
 .segmented-tabs button.active {
   background: var(--surface);
-  color: var(--green);
+  color: var(--primary);
   font-weight: 700;
 }
 
@@ -74,28 +74,26 @@
 
 .popular-tags button:hover,
 .popular-tags button.active {
-  border-color: var(--green);
-  background: var(--green-soft);
-  color: var(--green);
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
 }
 
 .list-summary {
   gap: 15px;
-  margin: 30px 0 19px;
+  margin: 24px 0 16px;
 }
 
 .list-summary strong {
-  font-family: var(--serif);
-  font-size: 17px;
+  font-size: 15px;
+  font-weight: 600;
 }
 
 .list-summary span {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .mates-heading { padding: 0 0 16px; }
 .segmented-tabs { border: 1px solid var(--line); }
-.segmented-tabs button.active { border-bottom: 2px solid var(--green); }
-
-.tag-search-panel { padding: 20px; margin-bottom: 24px; gap: 14px; }
+.segmented-tabs button.active { border-bottom: 2px solid var(--primary); }

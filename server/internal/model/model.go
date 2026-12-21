@@ -11,6 +11,7 @@ type User struct {
 	Bio          string  `json:"bio"`
 	Role         string  `json:"role"`
 	Status       string  `json:"status,omitempty"`
+	TokenVersion int     `json:"-"`
 	CreatedAt    string  `json:"created_at"`
 	PasswordHash string  `json:"-"`
 }
@@ -83,6 +84,7 @@ type Mate struct {
 	UpdatedAt           string   `json:"updatedAt"`
 	ApplicationCount    int      `json:"applicationCount"`
 	MyApplicationStatus *string  `json:"myApplicationStatus"`
+	MyConversationID    *int64   `json:"myConversationId"`
 	IsOwner             bool     `json:"isOwner"`
 	Author              Author   `json:"author"`
 }
@@ -129,6 +131,10 @@ type OtherUser struct {
 
 type Conversation struct {
 	ID            int64     `json:"id"`
+	Kind          string    `json:"kind"`
+	MatePostID    *int64    `json:"matePostId"`
+	MemberCount   int       `json:"memberCount"`
+	MemberIDs     []int64   `json:"-"`
 	UserAID       int64     `json:"-"`
 	UserBID       int64     `json:"-"`
 	OtherUser     OtherUser `json:"otherUser"`
@@ -136,6 +142,17 @@ type Conversation struct {
 	LastMessageAt string    `json:"lastMessageAt"`
 	UnreadCount   int       `json:"unreadCount"`
 	PostTitle     string    `json:"postTitle"`
+}
+
+type GroupChatInfo struct {
+	ConversationID *int64 `json:"conversationId"`
+	Joined         bool   `json:"joined"`
+	MemberCount    int    `json:"memberCount"`
+}
+
+type MateTeamInfo struct {
+	Members   []Author      `json:"members"`
+	GroupChat GroupChatInfo `json:"groupChat"`
 }
 
 type Sender struct {

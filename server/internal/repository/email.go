@@ -225,7 +225,7 @@ func (r *Repository) ResetPasswordWithCode(ctx context.Context, email, codeHash,
 			}
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, "UPDATE users SET password_hash=? WHERE id=?", passwordHash, userID); err != nil {
+		if _, err := tx.ExecContext(ctx, "UPDATE users SET password_hash=?,token_version=token_version+1 WHERE id=?", passwordHash, userID); err != nil {
 			return err
 		}
 		_, err = tx.ExecContext(ctx, "UPDATE password_reset_codes SET state='consumed' WHERE email=?", email)

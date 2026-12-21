@@ -15,6 +15,7 @@ func protectContact(p *model.Mate, user model.User) {
 	if !canManage(user, p.AuthorID) && (p.MyApplicationStatus == nil || *p.MyApplicationStatus != "accepted") {
 		p.Contact = nil
 		p.TeamNotice = nil
+		p.MyConversationID = nil
 		hint := "申请通过后可查看联系方式与集合公告，并开始私聊"
 		p.ContactHint = &hint
 	}
@@ -268,4 +269,36 @@ func (s *Service) CancelMate(ctx context.Context, user model.User, id int64, rea
 func (s *Service) ToggleMateFavorite(ctx context.Context, user model.User, id int64) (Reaction, error) {
 	active, count, err := s.Repo.ToggleMateFavorite(ctx, id, user.ID)
 	return Reaction{Active: active, Count: count}, missing(err, "搭子帖子不存在或已被下架")
+}
+
+func (s *Service) MateTeam(ctx context.Context, user model.User, id int64) (model.MateTeamInfo, error) {
+	p, err := s.Repo.Mate(ctx, id, user.ID)
+	if err != nil {
+		return model.MateTeamInfo{}, missing(err, "搭子帖子不存在")
+	}
+	if !canManage(user, p.AuthorID) && (p.MyApplicationStatus == nil || *p.MyApplicationStatus != "accepted") {
+		return model.MateTeamInfo{}, fail(403, "仅发起人与已通过成员可查看成团信息")
+	}
+	return s.Repo.MateTeam(ctx, id, user.ID)
+}
+
+func (s *Service) JoinMateGroupChat(ctx context.Context, user model.User, id int64) (model.GroupChatInfo, error) {
+	p, err := s.Repo.Mate(ctx, id, user.ID)
+	if err != nil {
+		return model.GroupChatInfo{}, missing(err, "搭子帖子不存在")
+	}
+	if p.Status != "published" && !canManage(user, p.AuthorID) {
+		return model.GroupChatInfo{}, fail(404, "搭子帖子不存在或已被下架")
+	}
+	if p.AuthorID != user.ID && (p.MyApplicationStatus == nil || *p.MyApplicationStatus != "accepted") {
+		return model.GroupChatInfo{}, fail(403, "仅发起人与已通过成员可加入活动群聊")
+	}
+	return s.Repo.JoinMateGroupChat(ctx, id, p.AuthorID, user.ID)
+}
+
+func (s *Service) LeaveMateGroupChat(ctx context.Context, user model.User, id int64) error {
+	if _, err := s.Repo.Mate(ctx, id, user.ID); err != nil {
+		return missing(err, "搭子帖子不存在")
+	}
+	return s.Repo.LeaveMateGroupChat(ctx, id, user.ID)
 }

@@ -1,0 +1,22 @@
+# 搭个伴（Dageban）HTTPS 反向代理配置模板（Caddy）
+# 使用方法：
+# 1. 将域名 A 记录解析到服务器公网 IP：120.26.134.213
+# 2. 在阿里云安全组放行 TCP 80 和 443 端口
+# 3. 将下方 example.com 替换为你的实际域名，放到服务器 /etc/caddy/Caddyfile
+# 4. 在服务器 /opt/dageban/.env 中设置：
+#      APP_ENV=production
+#      SEED_DEMO=false
+#    然后执行：
+#      systemctl restart dageban
+#      systemctl reload caddy
+# Caddy 会自动申请并续签 Let's Encrypt HTTPS 证书，同时原生支持 /ws WebSocket 升级，
+# 启用 HTTPS 后浏览器将允许实时麦克风录音（语音私信）并启用 Secure Cookie。
+
+example.com {
+    encode gzip zstd
+
+    reverse_proxy 127.0.0.1:3001 {
+        header_up X-Real-IP {remote_host}
+        header_up X-Forwarded-Proto {scheme}
+    }
+}

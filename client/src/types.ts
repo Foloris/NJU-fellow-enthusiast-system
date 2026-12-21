@@ -89,6 +89,7 @@ export type MatePost = {
   updatedAt: string;
   applicationCount: number;
   myApplicationStatus: "pending" | "accepted" | "rejected" | "left" | null;
+  myConversationId: number | null;
   isOwner: boolean;
   author: Author;
 };
@@ -141,6 +142,9 @@ export type Application = {
 
 export type Conversation = {
   id: number;
+  kind: "direct" | "group";
+  matePostId: number | null;
+  memberCount: number;
   otherUser: Author & { status: string };
   lastMessage: string;
   lastMessageAt: string;
@@ -148,9 +152,20 @@ export type Conversation = {
   postTitle: string;
 };
 
+export type GroupChatInfo = {
+  conversationId: number | null;
+  joined: boolean;
+  memberCount: number;
+};
+
+export type MateTeamInfo = {
+  members: Author[];
+  groupChat: GroupChatInfo;
+};
+
 export type ChatMessage = {
   id: number;
-  type: "text" | "image" | "audio";
+  type: "text" | "image" | "audio" | "share";
   content: string;
   mediaUrl: string | null;
   mediaDuration: number | null;

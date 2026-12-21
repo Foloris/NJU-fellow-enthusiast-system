@@ -117,6 +117,17 @@ func (a *API) routes() {
 		writeJSON(w, 200, userResponse{User: &updated})
 		return nil
 	})
+	a.handle("POST /api/auth/change-password", "user", func(w http.ResponseWriter, r *http.Request, user model.User) error {
+		in, err := decode[service.ChangePasswordInput](w, r)
+		if err != nil {
+			return err
+		}
+		updated, err := a.service.ChangePassword(r.Context(), user, in)
+		if err != nil {
+			return err
+		}
+		return a.session(w, updated, 200)
+	})
 	a.handle("GET /api/users/{id}/profile", "", func(w http.ResponseWriter, r *http.Request, user model.User) error {
 		id, err := pathID(r)
 		if err != nil {

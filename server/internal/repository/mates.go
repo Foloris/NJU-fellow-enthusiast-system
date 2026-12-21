@@ -17,6 +17,7 @@ const mateSelect = `SELECT p.id,p.author_id,p.title,p.tags,p.details,p.image_url
  (SELECT COUNT(*) FROM applications a WHERE a.mate_post_id=p.id AND a.status<>'left'),
  (SELECT COUNT(*) FROM applications a WHERE a.mate_post_id=p.id AND a.status='accepted'),
  (SELECT a.status FROM applications a WHERE a.mate_post_id=p.id AND a.applicant_id=?),
+ (SELECT c.id FROM applications a JOIN conversations c ON c.application_id=a.id WHERE a.mate_post_id=p.id AND a.applicant_id=? AND a.status='accepted' LIMIT 1),
  (SELECT COUNT(*) FROM mate_favorites mf WHERE mf.mate_post_id=p.id),
  EXISTS(SELECT 1 FROM mate_favorites mf WHERE mf.mate_post_id=p.id AND mf.user_id=?),
  u.id,u.username,u.nickname,u.avatar FROM mate_posts p JOIN users u ON u.id=p.author_id `
@@ -26,9 +27,10 @@ func scanMate(row scanner) (model.Mate, error) {
 	var tags string
 	var image, location, campus, notes, teamNotice, cancelReason, status, avatar sql.NullString
 	var eventStartAt, eventEndAt, deadline, closedAt, cancelledAt sql.NullTime
+	var myConversation sql.NullInt64
 	var created, updated time.Time
 	var contact string
-	err := row.Scan(&p.ID, &p.AuthorID, &p.Title, &tags, &p.Details, &image, &location, &campus, &p.Capacity, &contact, &p.Duration, &p.IsLongTerm, &eventStartAt, &eventEndAt, &deadline, &notes, &teamNotice, &p.Status, &closedAt, &cancelledAt, &cancelReason, &created, &updated, &p.ApplicationCount, &p.AcceptedCount, &status, &p.FavoriteCount, &p.Favorited, &p.Author.ID, &p.Author.Username, &p.Author.Nickname, &avatar)
+	err := row.Scan(&p.ID, &p.AuthorID, &p.Title, &tags, &p.Details, &image, &location, &campus, &p.Capacity, &contact, &p.Duration, &p.IsLongTerm, &eventStartAt, &eventEndAt, &deadline, &notes, &teamNotice, &p.Status, &closedAt, &cancelledAt, &cancelReason, &created, &updated, &p.ApplicationCount, &p.AcceptedCount, &status, &myConversation, &p.FavoriteCount, &p.Favorited, &p.Author.ID, &p.Author.Username, &p.Author.Nickname, &avatar)
 	if err != nil {
 		return p, err
 	}
@@ -50,6 +52,10 @@ func scanMate(row scanner) (model.Mate, error) {
 	p.CancelledAt = optionalTime(cancelledAt)
 	p.CancelReason = optionalString(cancelReason)
 	p.MyApplicationStatus = optionalString(status)
+	if myConversation.Valid {
+		convID := myConversation.Int64
+		p.MyConversationID = &convID
+	}
 	p.Author.Avatar = optionalString(avatar)
 	p.Contact = &contact
 	p.CreatedAt = timestamp(created)
@@ -162,7 +168,7 @@ func (r *Repository) Mates(ctx context.Context, viewer int64, f model.Filter) (m
 	if err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM mate_posts p JOIN users u ON u.id=p.author_id "+where, args...).Scan(&page.Total); err != nil {
 		return page, err
 	}
-	params := append([]any{viewer, viewer}, args...)
+	params := append([]any{viewer, viewer, viewer}, args...)
 	params = append(params, rankArgs...)
 	params = append(params, f.PageSize, (f.Page-1)*f.PageSize)
 	rows, err := r.db.QueryContext(ctx, mateSelect+where+" ORDER BY "+order+"p.created_at DESC,p.id DESC LIMIT ? OFFSET ?", params...)
@@ -180,7 +186,7 @@ func (r *Repository) Mates(ctx context.Context, viewer int64, f model.Filter) (m
 	return page, rows.Err()
 }
 func (r *Repository) Mate(ctx context.Context, id, viewer int64) (model.Mate, error) {
-	return scanMate(r.db.QueryRowContext(ctx, mateSelect+" WHERE p.id=? AND "+allowed("?", "p.author_id", false), viewer, viewer, id, viewer, viewer))
+	return scanMate(r.db.QueryRowContext(ctx, mateSelect+" WHERE p.id=? AND "+allowed("?", "p.author_id", false), viewer, viewer, viewer, id, viewer, viewer))
 }
 func parseDateTime(raw *string) *time.Time {
 	if raw == nil || strings.TrimSpace(*raw) == "" {
@@ -281,12 +287,100 @@ func (r *Repository) Apply(ctx context.Context, post, user int64, message string
 }
 
 func (r *Repository) LeaveApplication(ctx context.Context, post, applicant int64) (bool, error) {
-	res, err := r.db.ExecContext(ctx, "UPDATE applications SET status='left',responded_at=CURRENT_TIMESTAMP(3) WHERE mate_post_id=? AND applicant_id=? AND status='accepted'", post, applicant)
+	var left bool
+	err := r.transaction(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, "UPDATE applications SET status='left',responded_at=CURRENT_TIMESTAMP(3) WHERE mate_post_id=? AND applicant_id=? AND status='accepted'", post, applicant)
+		if err != nil {
+			return err
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if n > 0 {
+			left = true
+			if _, err := tx.ExecContext(ctx, "DELETE cm FROM conversation_members cm JOIN conversations c ON c.id=cm.conversation_id WHERE c.kind='group' AND c.mate_post_id=? AND cm.user_id=?", post, applicant); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return left, err
+}
+
+func (r *Repository) MateTeam(ctx context.Context, mateID, viewerID int64) (model.MateTeamInfo, error) {
+	info := model.MateTeamInfo{Members: []model.Author{}}
+	rows, err := r.db.QueryContext(ctx, `SELECT u.id,u.username,u.nickname,u.avatar FROM mate_posts p JOIN users u ON u.id=p.author_id WHERE p.id=?
+ UNION
+ SELECT u.id,u.username,u.nickname,u.avatar FROM applications a JOIN users u ON u.id=a.applicant_id WHERE a.mate_post_id=? AND a.status='accepted'`, mateID, mateID)
 	if err != nil {
-		return false, err
+		return info, err
 	}
-	n, err := res.RowsAffected()
-	return n > 0, err
+	defer rows.Close()
+	for rows.Next() {
+		var m model.Author
+		var avatar sql.NullString
+		if err := rows.Scan(&m.ID, &m.Username, &m.Nickname, &avatar); err != nil {
+			return info, err
+		}
+		m.Avatar = optionalString(avatar)
+		info.Members = append(info.Members, m)
+	}
+	if err := rows.Err(); err != nil {
+		return info, err
+	}
+	var convID sql.NullInt64
+	var joined int
+	var memberCount int
+	err = r.db.QueryRowContext(ctx, `SELECT c.id,
+ (SELECT COUNT(*) FROM conversation_members cm WHERE cm.conversation_id=c.id AND cm.user_id=?),
+ (SELECT COUNT(*) FROM conversation_members cm WHERE cm.conversation_id=c.id)
+ FROM conversations c WHERE c.kind='group' AND c.mate_post_id=?`, viewerID, mateID).Scan(&convID, &joined, &memberCount)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return info, err
+	}
+	if convID.Valid {
+		id := convID.Int64
+		info.GroupChat.ConversationID = &id
+		info.GroupChat.Joined = joined > 0
+		info.GroupChat.MemberCount = memberCount
+	}
+	return info, nil
+}
+
+func (r *Repository) JoinMateGroupChat(ctx context.Context, mateID, ownerID, userID int64) (model.GroupChatInfo, error) {
+	var info model.GroupChatInfo
+	err := r.transaction(ctx, func(tx *sql.Tx) error {
+		var convID int64
+		err := tx.QueryRowContext(ctx, "SELECT id FROM conversations WHERE kind='group' AND mate_post_id=? FOR UPDATE", mateID).Scan(&convID)
+		if errors.Is(err, sql.ErrNoRows) {
+			res, err := tx.ExecContext(ctx, "INSERT INTO conversations(kind,application_id,mate_post_id,user_a_id,user_b_id) VALUES ('group',NULL,?,?,?)", mateID, ownerID, ownerID)
+			if err != nil {
+				return err
+			}
+			convID, err = res.LastInsertId()
+			if err != nil {
+				return err
+			}
+		} else if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT IGNORE INTO conversation_members(conversation_id,user_id) VALUES (?,?)", convID, userID); err != nil {
+			return err
+		}
+		var count int
+		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM conversation_members WHERE conversation_id=?", convID).Scan(&count); err != nil {
+			return err
+		}
+		info = model.GroupChatInfo{ConversationID: &convID, Joined: true, MemberCount: count}
+		return nil
+	})
+	return info, err
+}
+
+func (r *Repository) LeaveMateGroupChat(ctx context.Context, mateID, userID int64) error {
+	_, err := r.db.ExecContext(ctx, "DELETE cm FROM conversation_members cm JOIN conversations c ON c.id=cm.conversation_id WHERE c.kind='group' AND c.mate_post_id=? AND cm.user_id=?", mateID, userID)
+	return err
 }
 
 func (r *Repository) CancelMate(ctx context.Context, post int64, reason *string) ([]int64, error) {
@@ -363,7 +457,7 @@ func (r *Repository) ToggleMateFavorite(ctx context.Context, post, user int64) (
 }
 
 func (r *Repository) FavoriteMates(ctx context.Context, userID int64) ([]model.Mate, error) {
-	rows, err := r.db.QueryContext(ctx, mateSelect+"JOIN mate_favorites mf_filter ON mf_filter.mate_post_id=p.id WHERE mf_filter.user_id=? AND p.status='published' AND u.status='active' AND "+allowed("?", "p.author_id", true)+" ORDER BY mf_filter.created_at DESC, p.id DESC", userID, userID, userID, userID, userID)
+	rows, err := r.db.QueryContext(ctx, mateSelect+"JOIN mate_favorites mf_filter ON mf_filter.mate_post_id=p.id WHERE mf_filter.user_id=? AND p.status='published' AND u.status='active' AND "+allowed("?", "p.author_id", true)+" ORDER BY mf_filter.created_at DESC, p.id DESC", userID, userID, userID, userID, userID, userID)
 	if err != nil {
 		return nil, err
 	}

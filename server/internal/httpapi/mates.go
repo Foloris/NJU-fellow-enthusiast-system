@@ -212,5 +212,40 @@ func (a *API) mateRoutes() {
 		writeJSON(w, 200, result)
 		return nil
 	})
+	a.handle("GET /api/mates/{id}/team", "user", func(w http.ResponseWriter, r *http.Request, user model.User) error {
+		id, err := pathID(r)
+		if err != nil {
+			return err
+		}
+		info, err := a.service.MateTeam(r.Context(), user, id)
+		if err != nil {
+			return err
+		}
+		writeJSON(w, 200, info)
+		return nil
+	})
+	a.handle("POST /api/mates/{id}/group-chat/join", "user", func(w http.ResponseWriter, r *http.Request, user model.User) error {
+		id, err := pathID(r)
+		if err != nil {
+			return err
+		}
+		info, err := a.service.JoinMateGroupChat(r.Context(), user, id)
+		if err != nil {
+			return err
+		}
+		writeJSON(w, 200, info)
+		return nil
+	})
+	a.handle("POST /api/mates/{id}/group-chat/leave", "user", func(w http.ResponseWriter, r *http.Request, user model.User) error {
+		id, err := pathID(r)
+		if err != nil {
+			return err
+		}
+		if err = a.service.LeaveMateGroupChat(r.Context(), user, id); err != nil {
+			return err
+		}
+		writeJSON(w, 200, messageResponse{"已退出活动群聊，不影响你的活动报名名额"})
+		return nil
+	})
 	a.handle("POST /api/mates/{id}/report", "user", a.report("mate"))
 }

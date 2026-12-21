@@ -19,6 +19,7 @@ import {
   Users,
 } from "lucide-vue-next";
 import { api } from "@/api";
+import { confirmDialog } from "@/stores/confirm";
 import { notify } from "@/stores/toast";
 import Avatar from "@/components/Avatar.vue";
 import LoadingBlock from "@/components/LoadingBlock.vue";
@@ -173,7 +174,13 @@ async function toggleContent(item: AdminContent) {
 }
 
 async function deleteContent(item: AdminContent) {
-  if (!window.confirm(`确定永久删除“${item.title}”吗？此操作无法恢复。`)) return;
+  const ok = await confirmDialog({
+    title: "永久删除内容",
+    message: `确定永久删除“${item.title}”吗？此操作无法恢复。`,
+    confirmText: "确认删除",
+    danger: true,
+  });
+  if (!ok) return;
   processing.value = item.id;
   try {
     await api(`/api/admin/content/${contentTab.value}/${item.id}`, {
@@ -190,11 +197,14 @@ async function deleteContent(item: AdminContent) {
 
 async function toggleUser(user: AdminUser) {
   const next = user.status === "active" ? "banned" : "active";
-  if (
-    next === "banned" &&
-    !window.confirm(`封禁 ${user.nickname} 后，其帖子会被下架且无法登录。确定继续吗？`)
-  ) {
-    return;
+  if (next === "banned") {
+    const ok = await confirmDialog({
+      title: "封禁账号",
+      message: `封禁 ${user.nickname} 后，其帖子会被下架且现有登录态会立即失效。确定继续吗？`,
+      confirmText: "确认封禁",
+      danger: true,
+    });
+    if (!ok) return;
   }
   processing.value = user.id;
   try {

@@ -5,6 +5,7 @@ import { ArrowLeft } from "lucide-vue-next";
 import { auth } from "@/stores/auth";
 import { refreshNotifications, loadNotifications } from "@/stores/notifications";
 import { api } from "@/api";
+import { confirmDialog } from "@/stores/confirm";
 import { notify } from "@/stores/toast";
 import type { PublicProfile } from "@/types";
 import Avatar from "@/components/Avatar.vue";
@@ -22,9 +23,15 @@ const busy = ref(false);
 async function restrict(kind: "block" | "mute") {
   if (!profile.value || busy.value) return;
   const message = kind === "block"
-    ? "拉黑后，双方将无法查看彼此的主页、帖子和会话，也无法申请对方的搭子。"
-    : "屏蔽后，列表和评论区将隐藏对方的内容，私信不受影响。";
-  if (!window.confirm(message + "可在个人中心解除。确定继续吗？")) return;
+    ? "拉黑后，双方将无法查看彼此的主页、帖子和会话，也无法申请对方的搭子。可在个人中心解除。"
+    : "屏蔽后，列表和评论区将隐藏对方的内容，私信不受影响。可在个人中心解除。";
+  const ok = await confirmDialog({
+    title: kind === "block" ? "拉黑该用户" : "屏蔽该用户",
+    message,
+    confirmText: kind === "block" ? "确认拉黑" : "确认屏蔽",
+    danger: kind === "block",
+  });
+  if (!ok) return;
   busy.value = true;
   try {
     await api(`/api/me/restrictions/${profile.value.user.id}`, {

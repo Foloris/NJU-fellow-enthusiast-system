@@ -16,6 +16,32 @@ const failed = ref(false);
 const busy = ref(false);
 const emit = defineEmits<{ changed: [] }>();
 
+const presetInterests = [
+  "运动健身",
+  "摄影旅行",
+  "学习自习",
+  "音乐乐器",
+  "美食探店",
+  "科研竞赛",
+  "游戏娱乐",
+  "羽毛球",
+  "桌游",
+  "英语口语",
+];
+
+function togglePresetInterest(tag: string) {
+  const index = tags.value.indexOf(tag);
+  if (index >= 0) {
+    tags.value = tags.value.filter((item) => item !== tag);
+    return;
+  }
+  if (tags.value.length >= 6) {
+    notify("最多选择 6 个兴趣标签", "error");
+    return;
+  }
+  tags.value = [...tags.value, tag];
+}
+
 async function load() {
   failed.value = false;
   try {
@@ -65,9 +91,19 @@ async function save(item?: Restriction) {
       </div>
       <p class="muted">最多 6 个，仅自己可见。首页优先展示相关分享和搭子，清空后恢复时间排序。</p>
       <TagInput ref="input" v-model="tags" />
-      <div class="ui-wrap suggestions">
-        <button v-for="tag in ['摄影','羽毛球','自习','徒步','音乐','桌游'].filter(t => !tags.includes(t))"
-          :key="tag" class="tag" :disabled="tags.length >= 6" @click="tags.push(tag)">＋ {{ tag }}</button>
+      <div class="ui-wrap suggestions" role="group" aria-label="常用兴趣推荐">
+        <button
+          v-for="tag in presetInterests"
+          :key="tag"
+          type="button"
+          class="tag preset-tag"
+          :class="{ selected: tags.includes(tag) }"
+          :aria-pressed="tags.includes(tag)"
+          :disabled="!tags.includes(tag) && tags.length >= 6"
+          @click="togglePresetInterest(tag)"
+        >
+          {{ tags.includes(tag) ? "✓ " : "＋ " }}{{ tag }}
+        </button>
       </div>
       <details>
         <summary>屏蔽与拉黑 · {{ restrictions.length }}</summary>
@@ -89,7 +125,21 @@ async function save(item?: Restriction) {
 .settings p { font-size: 14px; line-height: 1.7; margin: 12px 0; }
 .suggestions { gap: 8px; margin-top: 12px; }
 .suggestions button, summary { cursor: pointer; }
-.suggestions button:hover { color: var(--primary); }
+.suggestions button:hover:not(:disabled) { color: var(--primary); }
+.preset-tag {
+  border: 1px solid transparent;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.preset-tag.selected {
+  background: var(--primary-soft);
+  border-color: rgba(107, 50, 119, 0.34);
+  color: var(--primary-dark);
+  font-weight: 600;
+}
+.preset-tag:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
 details { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); }
 summary { font-weight: 600; }
 .entry { margin-top: 14px; gap: 8px; overflow-wrap: anywhere; }

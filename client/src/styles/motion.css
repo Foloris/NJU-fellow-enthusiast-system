@@ -1,3 +1,299 @@
+/* 校猫图鉴动效系统：轻量、克制、兼顾纸张手账与像素机械感。 */
+
+.chapter-enter-active,
+.chapter-leave-active {
+  transition: opacity 0.18s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.chapter-enter-from {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.chapter-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+@keyframes atlas-stamp {
+  0% {
+    opacity: 0;
+    transform: rotate(-6deg) scale(1.18);
+  }
+  70% {
+    opacity: 1;
+    transform: rotate(-1.5deg) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(-2deg) scale(1);
+  }
+}
+
+@keyframes mascot-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes atlas-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes skeleton-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+
+.atlas-imprint {
+  animation: atlas-stamp 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.atlas-cover-art img {
+  animation: mascot-float 4s ease-in-out infinite;
+  transition: transform 0.25s ease;
+}
+
+.atlas-cover:hover .atlas-cover-art img {
+  animation-play-state: paused;
+  transform: translateY(-3px) rotate(-2deg);
+}
+
+/* 卡片与列表错峰入场 */
+.post-grid > *,
+.mate-grid > *,
+.xhs-masonry > *,
+.folio-section li {
+  animation: atlas-rise-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.post-grid > *:nth-child(2),
+.mate-grid > *:nth-child(2),
+.xhs-masonry > *:nth-child(2),
+.folio-section li:nth-child(2) {
+  animation-delay: 40ms;
+}
+
+.post-grid > *:nth-child(3),
+.mate-grid > *:nth-child(3),
+.xhs-masonry > *:nth-child(3),
+.folio-section li:nth-child(3) {
+  animation-delay: 80ms;
+}
+
+.post-grid > *:nth-child(n + 4),
+.mate-grid > *:nth-child(n + 4),
+.xhs-masonry > *:nth-child(n + 4) {
+  animation-delay: 110ms;
+}
+
+/* 数字等宽防抖动 */
+.post-metrics,
+.application-count,
+.auth-card button {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 骨架屏 */
+.skeleton-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--feed-gap, 20px);
+}
+
+.skeleton-card {
+  border: 1px solid var(--atlas-line, var(--line));
+  background: var(--surface);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 260px;
+}
+
+.skeleton-bar {
+  height: 14px;
+  background: #ece6da;
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+.skeleton-bar.cover {
+  height: 128px;
+}
+
+.skeleton-bar.title {
+  height: 20px;
+  width: 72%;
+}
+
+.skeleton-bar.short {
+  width: 44%;
+}
+
+/* 详情页骨架：与文章卡片同构，避免整页转圈 */
+.skeleton-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.skeleton-detail .skeleton-bar.back {
+  width: 76px;
+  height: 12px;
+}
+
+.skeleton-detail-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: clamp(20px, 3vw, 34px);
+  border: 1px solid rgba(71, 48, 54, 0.08);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-small);
+}
+
+.skeleton-detail-card .skeleton-bar.wide {
+  width: 88%;
+  height: 30px;
+}
+
+.skeleton-detail-card .skeleton-bar.cover-wide {
+  height: 220px;
+  border-radius: var(--radius-small);
+}
+
+.skeleton-author {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.skeleton-avatar {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-round);
+  background: #ece6da;
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+/* 私信页骨架：左侧会话列表 + 右侧对话气泡 */
+.skeleton-chat {
+  display: grid;
+  grid-template-columns: 330px minmax(0, 1fr);
+  height: min(690px, calc(100vh - 235px));
+  min-height: 540px;
+  overflow: hidden;
+  border: 1px solid rgba(71, 48, 54, 0.08);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-small);
+}
+
+.skeleton-chat-list {
+  border-right: 1px solid var(--line);
+  background: #fff;
+}
+
+.skeleton-chat-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 18px;
+  border-bottom: 1px solid rgba(222, 221, 211, 0.7);
+}
+
+.skeleton-chat-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.skeleton-chat-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 20px;
+}
+
+.skeleton-chat-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.skeleton-bubbles {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 6px 2px;
+}
+
+.skeleton-bubble {
+  width: 46%;
+  height: 42px;
+  border-radius: 16px 16px 16px 5px;
+  background: #ece6da;
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+.skeleton-bubble.mine {
+  align-self: flex-end;
+  border-radius: 16px 16px 5px 16px;
+  background: #e4d9e6;
+}
+
+.skeleton-bubble.wide {
+  width: 62%;
+  height: 58px;
+}
+
+@media (max-width: 960px) {
+  .skeleton-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .skeleton-chat {
+    grid-template-columns: 268px minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  .skeleton-chat {
+    grid-template-columns: 1fr;
+    height: 68vh;
+    min-height: 420px;
+  }
+
+  .skeleton-chat-list {
+    display: none;
+  }
+}
+
+@media (max-width: 620px) {
+  .skeleton-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
