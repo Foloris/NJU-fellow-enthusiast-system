@@ -32,6 +32,34 @@ func (a *API) routes() {
 		writeJSON(w, 200, result)
 		return nil
 	})
+	a.handle("POST /api/auth/password-reset/code", "", func(w http.ResponseWriter, r *http.Request, _ model.User) error {
+		in, err := decode[service.EmailCodeInput](w, r)
+		if err != nil {
+			return err
+		}
+		source, _, err := net.SplitHostPort(r.RemoteAddr)
+		if err != nil {
+			source = r.RemoteAddr
+		}
+		result, err := a.service.SendPasswordResetCode(r.Context(), in.Email, source)
+		if err != nil {
+			return err
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, 200, result)
+		return nil
+	})
+	a.handle("POST /api/auth/password-reset/confirm", "", func(w http.ResponseWriter, r *http.Request, _ model.User) error {
+		in, err := decode[service.ResetPasswordInput](w, r)
+		if err != nil {
+			return err
+		}
+		if err := a.service.ResetPassword(r.Context(), in); err != nil {
+			return err
+		}
+		writeJSON(w, 200, messageResponse{"密码已重置，请使用新密码登录"})
+		return nil
+	})
 	a.handle("GET /api/health", "", func(w http.ResponseWriter, r *http.Request, _ model.User) error {
 		if err := a.service.Health(r.Context()); err != nil {
 			return err
@@ -89,10 +117,72 @@ func (a *API) routes() {
 		writeJSON(w, 200, userResponse{User: &updated})
 		return nil
 	})
-	a.handle("GET /api/users/{id}", "", func(w http.ResponseWriter, r *http.Request, _ model.User) error {
+	a.handle("GET /api/users/{id}/profile", "", func(w http.ResponseWriter, r *http.Request, user model.User) error {
 		id, err := pathID(r)
 		if err != nil {
 			return err
+		}
+		profile, err := a.service.PublicProfile(r.Context(), user, id)
+		if err != nil {
+			return err
+		}
+		writeJSON(w, 200, profile)
+		return nil
+	})
+	a.handle("GET /api/notifications/summary", "user", func(w http.ResponseWriter, r *http.Request, user model.User) error {
+		summary, err := a.service.NotificationSummary(r.Context(), user)
+		if err != nil {
+			return err
+		}
+		writeJSON(w, 200, summary)
+		return nil
+	})
+	a.handle("GET /api/notifications", "user", func(w http.ResponseWriter, r *http.Request, user model.User) error {
+		q := r.URL.Query()
+		page, err := a.service.Notifications(r.Context(), user, q.Get("category"), number(q.Get("page"), 1, 10000), number(q.Get("pageSize"), 20, 50))
+		if err != nil {
+			return err
+		}
+		writeJSON(w, 200, page)
+		return nil
+	})
+	a.handle("POST /api/notifications/read-all", "user", func(w http.ResponseWriter, r *http.Request, user model.User) error {
+		if err := a.service.MarkAllNotificationsRead(r.Context(), user); err != nil {
+			return err
+		}
+		writeJSON(w, 200, messageResponse{"已全部标为已读"})
+		return nil
+	})
+	a.handle("POST /api/notifications/{id}/read", "user", func(w http.ResponseWriter, r *http.Request, user model.User) error {
+		id, err := pathID(r)
+		if err != nil {
+			return err
+		}
+		if err := a.service.MarkNotificationRead(r.Context(), user, id); err != nil {
+			return err
+		}
+		writeJSON(w, 200, messageResponse{"已标为已读"})
+		return nil
+	})
+	a.handle("GET /api/favorites/mine", "user", func(w http.ResponseWriter, r *http.Request, user model.User) error {
+		payload, err := a.service.MyFavorites(r.Context(), user)
+		if err != nil {
+			return err
+		}
+		writeJSON(w, 200, payload)
+		return nil
+	})
+	a.handle("GET /api/users/{id}", "", func(w http.ResponseWriter, r *http.Request, viewer model.User) error {
+		id, err := pathID(r)
+		if err != nil {
+			return err
+		}
+		ok, err := a.service.Repo.CanSee(r.Context(), viewer.ID, id, false)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return &service.Error{Status: 404, Message: "用户不存在"}
 		}
 		user, err := a.service.PublicUser(r.Context(), id)
 		if err != nil {
@@ -109,6 +199,7 @@ func (a *API) routes() {
 		return nil
 	})
 	a.handle("POST /api/uploads", "user", a.upload)
+	a.handle("POST /api/uploads/audio", "user", a.uploadAudio)
 	a.exchangeRoutes()
 	a.mateRoutes()
 	a.messageRoutes()

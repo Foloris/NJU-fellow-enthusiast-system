@@ -40,6 +40,7 @@ type userResponse struct {
 func New(s *service.Service, hub *realtime.Hub, cfg config.Config) http.Handler {
 	a := &API{service: s, hub: hub, cfg: cfg, mux: http.NewServeMux()}
 	a.routes()
+	a.socialRoutes()
 	uploads := http.StripPrefix("/uploads/", http.FileServer(http.Dir(cfg.UploadDir)))
 	a.mux.Handle("GET /uploads/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "public, max-age=604800")
@@ -140,7 +141,20 @@ func number(value string, fallback, maximum int) int {
 }
 func filter(r *http.Request) model.Filter {
 	q := r.URL.Query()
-	return model.Filter{Query: strings.TrimSpace(q.Get("q")), Tags: q["tag"], Mine: q.Get("mine") == "true", Page: number(q.Get("page"), 1, 1000000), PageSize: number(q.Get("pageSize"), 12, 50)}
+	return model.Filter{
+		Query:       strings.TrimSpace(q.Get("q")),
+		Media:       q.Get("media"),
+		Recommended: q.Get("recommended") == "true",
+		Tags:        q["tag"],
+		Campus:      strings.TrimSpace(q.Get("campus")),
+		OpenOnly:    q.Get("openOnly") == "true",
+		TimeRange:   strings.TrimSpace(q.Get("timeRange")),
+		EventRange:  strings.TrimSpace(q.Get("eventRange")),
+		EventDate:   strings.TrimSpace(q.Get("eventDate")),
+		Mine:        q.Get("mine") == "true",
+		Page:        number(q.Get("page"), 1, 1000000),
+		PageSize:    number(q.Get("pageSize"), 12, 50),
+	}
 }
 func (a *API) cookie(w http.ResponseWriter, value string, clear bool) {
 	cookie := &http.Cookie{Name: "campus_token", Value: value, Path: "/", HttpOnly: true, Secure: a.cfg.Production, SameSite: http.SameSiteLaxMode, MaxAge: 7 * 24 * 60 * 60}
@@ -172,6 +186,9 @@ func (a *API) frontend(w http.ResponseWriter, r *http.Request) {
 	file := filepath.Join(a.cfg.ClientDir, filepath.FromSlash(clean))
 	info, err := os.Stat(file)
 	if err == nil && !info.IsDir() {
+		if clean == "index.html" {
+			w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
+		}
 		http.ServeFile(w, r, file)
 		return
 	}
@@ -180,5 +197,6 @@ func (a *API) frontend(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 503, messageResponse{Message: "前端尚未构建，请运行 npm run build 或使用 Vite 开发服务"})
 		return
 	}
+	w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
 	http.ServeFile(w, r, index)
 }
