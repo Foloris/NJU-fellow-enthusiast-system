@@ -34,7 +34,7 @@ func (r *Repository) AdminUsers(ctx context.Context, q string) ([]model.AdminUse
 		var u model.AdminUser
 		var avatar, email sql.NullString
 		var created time.Time
-		if err := rows.Scan(&u.ID, &u.Username, &u.PasswordHash, &u.Nickname, &avatar, &u.Bio, &u.Role, &u.Status, &created, &email, &u.PostCount); err != nil {
+		if err := rows.Scan(&u.ID, &u.Username, &u.PasswordHash, &u.Nickname, &avatar, &u.Bio, &u.Role, &u.Status, &u.TokenVersion, &created, &email, &u.PostCount); err != nil {
 			return nil, err
 		}
 		u.Avatar = optionalString(avatar)

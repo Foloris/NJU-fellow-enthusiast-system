@@ -16,6 +16,9 @@ func (a *API) routes() {
 		return nil
 	})
 	a.handle("POST /api/auth/email-code", "", func(w http.ResponseWriter, r *http.Request, _ model.User) error {
+		if err := a.throttle(r, "email-code", a.emailCodeLimit); err != nil {
+			return err
+		}
 		in, err := decode[service.EmailCodeInput](w, r)
 		if err != nil {
 			return err
@@ -33,6 +36,9 @@ func (a *API) routes() {
 		return nil
 	})
 	a.handle("POST /api/auth/password-reset/code", "", func(w http.ResponseWriter, r *http.Request, _ model.User) error {
+		if err := a.throttle(r, "password-reset-code", a.emailCodeLimit); err != nil {
+			return err
+		}
 		in, err := decode[service.EmailCodeInput](w, r)
 		if err != nil {
 			return err
@@ -71,6 +77,9 @@ func (a *API) routes() {
 		return nil
 	})
 	a.handle("POST /api/auth/register", "", func(w http.ResponseWriter, r *http.Request, _ model.User) error {
+		if err := a.throttle(r, "register", a.registerLimit); err != nil {
+			return err
+		}
 		in, err := decode[service.RegisterInput](w, r)
 		if err != nil {
 			return err
@@ -82,6 +91,9 @@ func (a *API) routes() {
 		return a.session(w, user, 201)
 	})
 	a.handle("POST /api/auth/login", "", func(w http.ResponseWriter, r *http.Request, _ model.User) error {
+		if err := a.throttle(r, "login", a.loginLimit); err != nil {
+			return err
+		}
 		in, err := decode[service.LoginInput](w, r)
 		if err != nil {
 			return err

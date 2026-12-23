@@ -188,7 +188,7 @@ func (s *Service) ResetPassword(ctx context.Context, in ResetPasswordInput) erro
 	if err != nil {
 		return err
 	}
-	err = s.Repo.ResetPasswordWithCode(ctx, email, s.purposeCodeHash("password-reset-email", email, in.EmailCode), string(hash))
+	userID, err := s.Repo.ResetPasswordWithCode(ctx, email, s.purposeCodeHash("password-reset-email", email, in.EmailCode), string(hash))
 	if errors.Is(err, repository.ErrCodeInvalid) {
 		return fail(400, "验证码错误、已过期或已使用，请检查后重新发送")
 	}
@@ -198,5 +198,9 @@ func (s *Service) ResetPassword(ctx context.Context, in ResetPasswordInput) erro
 	if errors.Is(err, repository.ErrEmailNotFound) {
 		return fail(404, "该校园邮箱尚未注册账号")
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	s.invalidateAuthCache(ctx, userID)
+	return nil
 }

@@ -27,7 +27,7 @@ func (s *Service) Mates(ctx context.Context, user model.User, f model.Filter) (m
 	if f.Mine && user.ID == 0 {
 		return model.Page[model.Mate]{}, fail(401, "请先登录")
 	}
-	page, err := s.Repo.Mates(ctx, user.ID, f)
+	page, err := s.cachedMates(ctx, user, f)
 	for i := range page.Items {
 		protectContact(&page.Items[i], user)
 	}
@@ -48,7 +48,11 @@ func (s *Service) CreateMate(ctx context.Context, user model.User, in model.Mate
 	if err := validateMate(&in); err != nil {
 		return 0, err
 	}
-	return s.Repo.CreateMate(ctx, user.ID, in)
+	id, err := s.Repo.CreateMate(ctx, user.ID, in)
+	if err == nil {
+		s.invalidateMatesCache(ctx)
+	}
+	return id, err
 }
 func (s *Service) UpdateMate(ctx context.Context, user model.User, id int64, in model.MateInput) error {
 	p, err := s.Repo.Mate(ctx, id, user.ID)
@@ -61,7 +65,11 @@ func (s *Service) UpdateMate(ctx context.Context, user model.User, id int64, in 
 	if err := validateMate(&in); err != nil {
 		return err
 	}
-	return s.Repo.UpdateMate(ctx, id, in)
+	if err := s.Repo.UpdateMate(ctx, id, in); err != nil {
+		return err
+	}
+	s.invalidateMatesCache(ctx)
+	return nil
 }
 func (s *Service) DeleteMate(ctx context.Context, user model.User, id int64) error {
 	p, err := s.Repo.Mate(ctx, id, user.ID)
@@ -71,7 +79,11 @@ func (s *Service) DeleteMate(ctx context.Context, user model.User, id int64) err
 	if !canManage(user, p.AuthorID) {
 		return fail(403, "只能删除自己发布的搭子")
 	}
-	return s.Repo.DeleteMate(ctx, id)
+	if err := s.Repo.DeleteMate(ctx, id); err != nil {
+		return err
+	}
+	s.invalidateMatesCache(ctx)
+	return nil
 }
 func (s *Service) Apply(ctx context.Context, user model.User, id int64, message string) (int64, error) {
 	message = strings.TrimSpace(message)
@@ -104,6 +116,7 @@ func (s *Service) Apply(ctx context.Context, user model.User, id int64, message 
 	s.notifyUser(ctx, p.AuthorID, "recruitment", "mate_applied", "收到新的搭子申请",
 		fmt.Sprintf("%s 申请加入「%s」：%s", user.Nickname, previewText(p.Title, 20), previewText(message, 40)),
 		fmt.Sprintf("/mates/%d", id), &user.ID)
+	s.invalidateMatesCache(ctx)
 	return application, nil
 }
 func (s *Service) Applications(ctx context.Context, user model.User, id int64) ([]model.Application, error) {
@@ -158,6 +171,7 @@ func (s *Service) RespondApplication(ctx context.Context, user model.User, id in
 			fmt.Sprintf("你对「%s」的申请暂未通过，去看看其他同频搭子吧", title),
 			fmt.Sprintf("/mates/%d", a.MateID), &user.ID)
 	}
+	s.invalidateMatesCache(ctx)
 	return ApplicationResult{Message: message, ConversationID: conversation}, nil
 }
 
@@ -172,7 +186,11 @@ func (s *Service) SetMateClosed(ctx context.Context, user model.User, id int64, 
 	if p.IsCancelled {
 		return fail(409, "已取消的活动无法重新开放招募")
 	}
-	return s.Repo.SetMateClosed(ctx, id, closed)
+	if err := s.Repo.SetMateClosed(ctx, id, closed); err != nil {
+		return err
+	}
+	s.invalidateMatesCache(ctx)
+	return nil
 }
 
 func (s *Service) UpdateMateNotice(ctx context.Context, user model.User, id int64, notice *string) error {
@@ -190,6 +208,7 @@ func (s *Service) UpdateMateNotice(ctx context.Context, user model.User, id int6
 	if err := s.Repo.UpdateMateNotice(ctx, id, notice); err != nil {
 		return err
 	}
+	s.invalidateMatesCache(ctx)
 	if notice != nil {
 		if members, err := s.Repo.AcceptedApplicantIDs(ctx, id); err == nil {
 			for _, memberID := range members {
@@ -210,6 +229,7 @@ func (s *Service) WithdrawApplication(ctx context.Context, user model.User, id i
 	if !ok {
 		return fail(409, "只能撤回自己尚在待处理中的申请")
 	}
+	s.invalidateMatesCache(ctx)
 	return nil
 }
 
@@ -228,6 +248,7 @@ func (s *Service) LeaveMate(ctx context.Context, user model.User, id int64) erro
 	if !ok {
 		return fail(409, "当前未加入该活动或已退出")
 	}
+	s.invalidateMatesCache(ctx)
 	s.notifyUser(ctx, p.AuthorID, "recruitment", "member_left", "成员已退出活动",
 		fmt.Sprintf("%s 已退出「%s」，已自动释放 1 个招募名额", user.Nickname, previewText(p.Title, 22)),
 		fmt.Sprintf("/mates/%d", id), &user.ID)
@@ -256,6 +277,7 @@ func (s *Service) CancelMate(ctx context.Context, user model.User, id int64, rea
 	if err != nil {
 		return err
 	}
+	s.invalidateMatesCache(ctx)
 	body := fmt.Sprintf("发起人取消了活动「%s」", previewText(p.Title, 24))
 	if reason != nil {
 		body += "，原因：" + *reason
@@ -268,6 +290,9 @@ func (s *Service) CancelMate(ctx context.Context, user model.User, id int64, rea
 
 func (s *Service) ToggleMateFavorite(ctx context.Context, user model.User, id int64) (Reaction, error) {
 	active, count, err := s.Repo.ToggleMateFavorite(ctx, id, user.ID)
+	if err == nil {
+		s.invalidateMatesCache(ctx)
+	}
 	return Reaction{Active: active, Count: count}, missing(err, "搭子帖子不存在或已被下架")
 }
 

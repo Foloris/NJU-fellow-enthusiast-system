@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"path"
@@ -13,17 +14,53 @@ import (
 	"strings"
 	"time"
 
+	"campus-fellow/server/internal/cache"
 	"campus-fellow/server/internal/config"
 	"campus-fellow/server/internal/model"
 	"campus-fellow/server/internal/realtime"
 	"campus-fellow/server/internal/service"
 )
 
+const (
+	defaultAuthRateLimit = 20
+	authRateWindow       = time.Minute
+)
+
 type API struct {
-	service *service.Service
-	hub     *realtime.Hub
-	cfg     config.Config
-	mux     *http.ServeMux
+	service        *service.Service
+	hub            *realtime.Hub
+	cfg            config.Config
+	mux            *http.ServeMux
+	limiter        cache.RateLimiter
+	loginLimit     int
+	registerLimit  int
+	emailCodeLimit int
+}
+// Option configures optional HTTP-layer dependencies such as the rate limiter.
+type Option func(*API)
+
+func WithRateLimiter(limiter cache.RateLimiter) Option {
+	return func(a *API) {
+		if limiter != nil {
+			a.limiter = limiter
+		}
+	}
+}
+
+// WithAuthRateLimits overrides the per-minute limits for login, register and
+// email-code endpoints. Non-positive values keep the default.
+func WithAuthRateLimits(login, register, emailCode int) Option {
+	return func(a *API) {
+		if login > 0 {
+			a.loginLimit = login
+		}
+		if register > 0 {
+			a.registerLimit = register
+		}
+		if emailCode > 0 {
+			a.emailCodeLimit = emailCode
+		}
+	}
 }
 type endpoint func(http.ResponseWriter, *http.Request, model.User) error
 type messageResponse struct {
@@ -37,8 +74,17 @@ type userResponse struct {
 	User *model.User `json:"user"`
 }
 
-func New(s *service.Service, hub *realtime.Hub, cfg config.Config) http.Handler {
-	a := &API{service: s, hub: hub, cfg: cfg, mux: http.NewServeMux()}
+func New(s *service.Service, hub *realtime.Hub, cfg config.Config, options ...Option) http.Handler {
+	a := &API{
+		service: s, hub: hub, cfg: cfg, mux: http.NewServeMux(),
+		limiter: cache.NewMemoryLimiter(), loginLimit: defaultAuthRateLimit,
+		registerLimit: defaultAuthRateLimit, emailCodeLimit: defaultAuthRateLimit,
+	}
+	for _, option := range options {
+		if option != nil {
+			option(a)
+		}
+	}
 	a.routes()
 	a.socialRoutes()
 	uploads := http.StripPrefix("/uploads/", http.FileServer(http.Dir(cfg.UploadDir)))
@@ -60,6 +106,44 @@ func New(s *service.Service, hub *realtime.Hub, cfg config.Config) http.Handler 
 		}
 		a.mux.ServeHTTP(w, r)
 	})
+}
+
+// throttle applies the sliding-window limiter per client IP + route scope.
+// A limiter failure (e.g. Redis outage) fails open so auth keeps working.
+func (a *API) throttle(r *http.Request, scope string, limit int) error {
+	if a.limiter == nil || limit <= 0 {
+		return nil
+	}
+	allowed, retryAfter, err := a.limiter.Allow(r.Context(), "ratelimit:"+scope+":"+a.clientIP(r), limit, authRateWindow)
+	if err != nil {
+		slog.Warn("rate limiter failed; allowing request", "scope", scope, "error", err)
+		return nil
+	}
+	if allowed {
+		return nil
+	}
+	if retryAfter < 1 {
+		retryAfter = 1
+	}
+	return &service.Error{Status: http.StatusTooManyRequests, Message: "请求过于频繁，请稍后再试", RetryAfter: retryAfter}
+}
+
+func (a *API) clientIP(r *http.Request) string {
+	if a.cfg.TrustProxy {
+		if forwarded := r.Header.Get("X-Forwarded-For"); forwarded != "" {
+			first, _, _ := strings.Cut(forwarded, ",")
+			if ip := strings.TrimSpace(first); ip != "" {
+				return ip
+			}
+		}
+		if ip := strings.TrimSpace(r.Header.Get("X-Real-IP")); ip != "" {
+			return ip
+		}
+	}
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil && host != "" {
+		return host
+	}
+	return r.RemoteAddr
 }
 
 func (a *API) handle(pattern, role string, fn endpoint) {

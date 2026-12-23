@@ -812,6 +812,8 @@ func TestIntegration(t *testing.T) {
 		call[messageResponse](t, admin, "PATCH", pathFor("/api/admin/users/%d", bobUser.User.ID), struct {
 			Status string `json:"status"`
 		}{"active"}, 200)
+		// Banning bumped token_version; the reactivated account must sign in again.
+		call[userResponse](t, bob, "POST", "/api/auth/login", service.LoginInput{Username: prefix + "_b", Password: password}, 200)
 		call[model.Summary](t, admin, "GET", "/api/admin/summary", nil, 200)
 		users := call[model.List[model.AdminUser]](t, admin, "GET", "/api/admin/users?q="+prefix, nil, 200)
 		if len(users.Items) != 6 {
@@ -879,6 +881,7 @@ func TestIntegration(t *testing.T) {
 		call[messageResponse](t, admin, "PATCH", pathFor("/api/admin/users/%d", aliceUser.User.ID), struct {
 			Status string `json:"status"`
 		}{"active"}, 200)
+		call[userResponse](t, alice, "POST", "/api/auth/login", service.LoginInput{Username: prefix + "_a", Password: password}, 200)
 		call[messageResponse](t, guest, "GET", postURL, nil, 404)
 		call[messageResponse](t, admin, "PATCH", pathFor("/api/admin/content/exchange/%d", post), struct {
 			Status string `json:"status"`

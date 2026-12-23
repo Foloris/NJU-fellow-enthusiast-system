@@ -189,8 +189,9 @@ func (r *Repository) CancelPasswordResetCode(ctx context.Context, email, nonce s
 	return err
 }
 
-func (r *Repository) ResetPasswordWithCode(ctx context.Context, email, codeHash, passwordHash string) error {
+func (r *Repository) ResetPasswordWithCode(ctx context.Context, email, codeHash, passwordHash string) (int64, error) {
 	var verificationError error
+	var userID int64
 	err := r.transaction(ctx, func(tx *sql.Tx) error {
 		var savedHash, state string
 		var attempts int
@@ -218,7 +219,6 @@ func (r *Repository) ResetPasswordWithCode(ctx context.Context, email, codeHash,
 			}
 			return nil
 		}
-		var userID int64
 		if err := tx.QueryRowContext(ctx, "SELECT ue.user_id FROM user_emails ue JOIN users u ON u.id=ue.user_id WHERE ue.email=? AND u.status='active'", email).Scan(&userID); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return ErrEmailNotFound
@@ -232,7 +232,10 @@ func (r *Repository) ResetPasswordWithCode(ctx context.Context, email, codeHash,
 		return err
 	})
 	if err != nil {
-		return err
+		return 0, err
 	}
-	return verificationError
+	if verificationError != nil {
+		return 0, verificationError
+	}
+	return userID, nil
 }

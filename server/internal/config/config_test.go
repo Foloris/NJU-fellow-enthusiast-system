@@ -50,6 +50,37 @@ func TestConfigurationRejectsUnsafeProduction(t *testing.T) {
 	}
 }
 
+func TestRedisConfiguration(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("JWT_SECRET", "valid-testing-secret-with-more-than-32-bytes")
+	t.Setenv("ADMIN_PASSWORD", "Testing123!")
+	t.Setenv("DB_PORT", "3306")
+	t.Setenv("REDIS_ADDR", "")
+	t.Setenv("REDIS_PASSWORD", "")
+	t.Setenv("REDIS_DB", "")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("default redis config rejected: %v", err)
+	}
+	if cfg.RedisAddr != "" || cfg.RedisPassword != "" || cfg.RedisDB != 0 {
+		t.Fatalf("redis defaults mismatch: %+v", cfg)
+	}
+	t.Setenv("REDIS_ADDR", "127.0.0.1:6379")
+	t.Setenv("REDIS_PASSWORD", "secret")
+	t.Setenv("REDIS_DB", "2")
+	cfg, err = Load()
+	if err != nil {
+		t.Fatalf("redis config rejected: %v", err)
+	}
+	if cfg.RedisAddr != "127.0.0.1:6379" || cfg.RedisPassword != "secret" || cfg.RedisDB != 2 {
+		t.Fatalf("redis config mismatch: %+v", cfg)
+	}
+	t.Setenv("REDIS_DB", "not-a-number")
+	if _, err := Load(); err == nil {
+		t.Fatal("accepted invalid REDIS_DB")
+	}
+}
+
 func TestEmailConfiguration(t *testing.T) {
 	base := Config{CampusEmailDomain: "smail.nju.edu.cn", SMTPHost: "smtp.qq.com", SMTPPort: "465", SMTPTLSMode: "tls", SMTPUsername: "sender@qq.com", SMTPPassword: "application-password"}
 	if err := base.validateEmail(); err != nil || base.SMTPFrom != "sender@qq.com" {

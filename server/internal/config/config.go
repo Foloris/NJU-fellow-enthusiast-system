@@ -33,6 +33,10 @@ type Config struct {
 	SMTPPassword      string
 	SMTPFrom          string
 	SMTPTLSMode       string
+	RedisAddr         string
+	RedisPassword     string
+	RedisDB           int
+	TrustProxy        bool
 }
 
 // LoadEnv supports KEY=value, comments and quoted values. Process variables take precedence.
@@ -73,6 +77,14 @@ func Load() (Config, error) {
 	if err := LoadEnv(".env"); err != nil {
 		return Config{}, err
 	}
+	redisDB := 0
+	if raw := strings.TrimSpace(os.Getenv("REDIS_DB")); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || parsed < 0 {
+			return Config{}, errors.New("REDIS_DB must be a non-negative integer")
+		}
+		redisDB = parsed
+	}
 	c := Config{
 		Address: ":" + env("PORT", "3001"), DBHost: env("DB_HOST", "127.0.0.1"), DBPort: env("DB_PORT", "3306"),
 		DBName: env("DB_NAME", "campus_fellow"), DBUser: env("DB_USER", "campus"), DBPassword: os.Getenv("DB_PASSWORD"),
@@ -83,6 +95,8 @@ func Load() (Config, error) {
 		SMTPHost:          strings.TrimSpace(os.Getenv("SMTP_HOST")), SMTPPort: env("SMTP_PORT", "465"),
 		SMTPUsername: os.Getenv("SMTP_USERNAME"), SMTPPassword: os.Getenv("SMTP_PASSWORD"),
 		SMTPFrom: strings.TrimSpace(os.Getenv("SMTP_FROM")), SMTPTLSMode: env("SMTP_TLS_MODE", "tls"),
+		RedisAddr: strings.TrimSpace(os.Getenv("REDIS_ADDR")), RedisPassword: os.Getenv("REDIS_PASSWORD"), RedisDB: redisDB,
+		TrustProxy: os.Getenv("TRUST_PROXY") == "true",
 	}
 	if len(c.JWTSecret) < 32 || c.JWTSecret == "replace-this-with-a-long-random-string" {
 		return c, errors.New("JWT_SECRET must be a non-placeholder secret of at least 32 bytes")

@@ -1,0 +1,124 @@
+name: campus-fellow-scale
+
+# Two-instance horizontal scaling topology:
+#   caddy (LB, :8080) -> app-1 (:3001) / app-2 (:3002)
+#   app-1, app-2 share MySQL + Redis and a shared uploads volume.
+# All secrets are read from environment variables / a local .env file:
+#   docker compose -f deploy/compose.scale.yaml --env-file .env up --build -d
+# Required variables: DB_PASSWORD, MYSQL_ROOT_PASSWORD, JWT_SECRET,
+# ADMIN_PASSWORD, REDIS_PASSWORD.
+
+x-app: &app
+  build:
+    context: ..
+    dockerfile: deploy/Dockerfile
+  image: campus-fellow:scale
+  restart: unless-stopped
+  environment: &app-env
+    APP_ENV: production
+    PORT: "3001"
+    DB_HOST: mysql
+    DB_PORT: "3306"
+    DB_NAME: ${DB_NAME:-campus_fellow}
+    DB_USER: ${DB_USER:-campus}
+    DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET (at least 32 bytes)}
+    ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+    ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD (8-72 bytes)}
+    SEED_DEMO: ${SEED_DEMO:-false}
+    REDIS_ADDR: redis:6379
+    REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+    REDIS_DB: ${REDIS_DB:-0}
+    TRUST_PROXY: "true"
+    CAMPUS_EMAIL_DOMAIN: ${CAMPUS_EMAIL_DOMAIN:-smail.nju.edu.cn}
+    CLIENT_DIST_DIR: /app/client/dist
+    UPLOAD_DIR: /app/server/uploads
+    SMTP_HOST: ${SMTP_HOST:-}
+    SMTP_PORT: ${SMTP_PORT:-465}
+    SMTP_USERNAME: ${SMTP_USERNAME:-}
+    SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    SMTP_FROM: ${SMTP_FROM:-}
+    SMTP_TLS_MODE: ${SMTP_TLS_MODE:-tls}
+  volumes:
+    - uploads:/app/server/uploads
+  depends_on:
+    mysql:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+  healthcheck:
+    test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3001/api/health || exit 1"]
+    interval: 10s
+    timeout: 3s
+    retries: 12
+    start_period: 15s
+
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}
+      MYSQL_DATABASE: ${DB_NAME:-campus_fellow}
+      MYSQL_USER: ${DB_USER:-campus}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 20s
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+    command:
+      - sh
+      - -c
+      - exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 24
+
+  app-1:
+    <<: *app
+    ports:
+      - "${APP1_PORT:-3001}:3001"
+
+  app-2:
+    <<: *app
+    ports:
+      - "${APP2_PORT:-3002}:3001"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "${GATEWAY_PORT:-8080}:80"
+    volumes:
+      - ./Caddyfile.scale:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      app-1:
+        condition: service_healthy
+      app-2:
+        condition: service_healthy
+
+volumes:
+  mysql-data:
+  redis-data:
+  uploads:
+  caddy-data:
+  caddy-config:

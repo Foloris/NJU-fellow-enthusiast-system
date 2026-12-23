@@ -3,7 +3,9 @@ package service
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"log/slog"
 	"regexp"
 	"strconv"
 	"strings"
@@ -14,6 +16,68 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"golang.org/x/crypto/bcrypt"
 )
+
+const authCacheTTL = 2 * time.Minute
+
+func authCacheKey(id int64) string { return "auth:user:" + strconv.FormatInt(id, 10) }
+
+// authCacheEntry stores the user snapshot together with the session version,
+// because model.User intentionally hides TokenVersion from JSON responses.
+type authCacheEntry struct {
+	User         model.User `json:"user"`
+	TokenVersion int        `json:"tokenVersion"`
+}
+
+func (s *Service) cachedAuthUser(ctx context.Context, id int64, tokenVersion int) (*model.User, bool) {
+	if s.store == nil {
+		return nil, false
+	}
+	raw, ok, err := s.store.Get(ctx, authCacheKey(id))
+	if err != nil {
+		slog.Warn("auth cache read failed; falling back to MySQL", "user", id, "error", err)
+		return nil, false
+	}
+	if !ok {
+		return nil, false
+	}
+	var entry authCacheEntry
+	if err := json.Unmarshal([]byte(raw), &entry); err != nil || entry.User.ID != id {
+		return nil, false
+	}
+	u := entry.User
+	u.TokenVersion = entry.TokenVersion
+	if u.Status != "active" {
+		return nil, true
+	}
+	if tokenVersion != 0 && u.TokenVersion != tokenVersion {
+		return nil, true
+	}
+	return &u, true
+}
+
+func (s *Service) cacheAuthUser(ctx context.Context, u model.User) {
+	if s.store == nil || u.ID < 1 || u.Status != "active" {
+		return
+	}
+	payload, err := json.Marshal(authCacheEntry{User: u, TokenVersion: u.TokenVersion})
+	if err != nil {
+		return
+	}
+	if err := s.store.Set(ctx, authCacheKey(u.ID), string(payload), authCacheTTL); err != nil {
+		slog.Warn("auth cache write failed", "user", u.ID, "error", err)
+	}
+}
+
+// invalidateAuthCache drops the cached session snapshot so password changes,
+// resets and bans take effect immediately on every device.
+func (s *Service) invalidateAuthCache(ctx context.Context, userID int64) {
+	if s.store == nil || userID < 1 {
+		return
+	}
+	if err := s.store.Del(ctx, authCacheKey(userID)); err != nil {
+		slog.Warn("auth cache delete failed", "user", userID, "error", err)
+	}
+}
 
 type claims struct {
 	ID           int64  `json:"id"`
@@ -59,7 +123,14 @@ func (s *Service) Authenticate(ctx context.Context, raw string) (*model.User, er
 	if err != nil {
 		return nil, nil
 	}
-	u, err := s.Repo.UserByID(ctx, id)
+	if cached, hit := s.cachedAuthUser(ctx, id, tv); hit {
+		if cached == nil {
+			return nil, nil
+		}
+		cached.Status = ""
+		return cached, nil
+	}
+	u, err := s.authSource().UserByID(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -69,6 +140,7 @@ func (s *Service) Authenticate(ctx context.Context, raw string) (*model.User, er
 	if u.Status != "active" {
 		return nil, nil
 	}
+	s.cacheAuthUser(ctx, u)
 	if tv != 0 && u.TokenVersion != tv {
 		return nil, nil
 	}
@@ -107,7 +179,7 @@ func (s *Service) ChangePassword(ctx context.Context, user model.User, in Change
 	if in.CurrentPassword == in.NewPassword {
 		return model.User{}, fail(400, "新密码不能与当前密码相同")
 	}
-	current, err := s.Repo.UserByID(ctx, user.ID)
+	current, err := s.authSource().UserByID(ctx, user.ID)
 	if err != nil {
 		return model.User{}, missing(err, "用户不存在")
 	}
@@ -118,10 +190,11 @@ func (s *Service) ChangePassword(ctx context.Context, user model.User, in Change
 	if err != nil {
 		return model.User{}, err
 	}
-	updated, err := s.Repo.UpdatePassword(ctx, user.ID, string(hash))
+	updated, err := s.authSource().UpdatePassword(ctx, user.ID, string(hash))
 	if err != nil {
 		return model.User{}, err
 	}
+	s.invalidateAuthCache(ctx, user.ID)
 	updated.Status = ""
 	return updated, nil
 }
@@ -198,6 +271,9 @@ func (s *Service) UpdateProfile(ctx context.Context, user model.User, in Profile
 		in.Avatar = user.Avatar
 	}
 	u, err := s.Repo.UpdateProfile(ctx, user.ID, in.Nickname, in.Bio, in.Avatar)
+	if err == nil {
+		s.invalidateAuthCache(ctx, user.ID)
+	}
 	u.Status = ""
 	return u, err
 }

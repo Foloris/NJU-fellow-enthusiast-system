@@ -51,8 +51,12 @@ func (s *Service) SetUserStatus(ctx context.Context, admin model.User, id int64,
 		return fail(400, "不能在这里修改管理员账号")
 	}
 	err = s.Repo.SetUserStatus(ctx, id, status)
-	if err == nil && status == "banned" && s.Events != nil {
-		s.Events.Disconnect(id)
+	if err == nil {
+		s.invalidateAuthCache(ctx, id)
+		s.invalidateMatesCache(ctx)
+		if status == "banned" && s.Events != nil {
+			s.Events.Disconnect(id)
+		}
 	}
 	return err
 }
@@ -63,13 +67,25 @@ func (s *Service) SetContentStatus(ctx context.Context, kind string, id int64, s
 	if !contains(status, "published", "removed") {
 		return fail(400, "无效的内容状态")
 	}
-	return missing(s.Repo.SetContentStatus(ctx, kind, id, status), "内容不存在")
+	if err := missing(s.Repo.SetContentStatus(ctx, kind, id, status), "内容不存在"); err != nil {
+		return err
+	}
+	if kind == "mate" {
+		s.invalidateMatesCache(ctx)
+	}
+	return nil
 }
 func (s *Service) DeleteContent(ctx context.Context, kind string, id int64) error {
 	if !contains(kind, "exchange", "mate") {
 		return fail(400, "无效的内容类型")
 	}
-	return missing(s.Repo.DeleteContent(ctx, kind, id), "内容不存在")
+	if err := missing(s.Repo.DeleteContent(ctx, kind, id), "内容不存在"); err != nil {
+		return err
+	}
+	if kind == "mate" {
+		s.invalidateMatesCache(ctx)
+	}
+	return nil
 }
 func (s *Service) ProcessReport(ctx context.Context, admin model.User, id int64, in model.ReportAction) error {
 	if !contains(in.Status, "resolved", "dismissed") {
@@ -88,8 +104,14 @@ func (s *Service) ProcessReport(ctx context.Context, admin model.User, id int64,
 	if errors.Is(err, repository.ErrProcessed) {
 		return fail(409, "这条举报已经处理过了")
 	}
-	if err == nil && bannedUser != 0 && s.Events != nil {
-		s.Events.Disconnect(bannedUser)
+	if err == nil {
+		if bannedUser != 0 {
+			s.invalidateAuthCache(ctx, bannedUser)
+			if s.Events != nil {
+				s.Events.Disconnect(bannedUser)
+			}
+		}
+		s.invalidateMatesCache(ctx)
 	}
 	return missing(err, "举报记录不存在")
 }

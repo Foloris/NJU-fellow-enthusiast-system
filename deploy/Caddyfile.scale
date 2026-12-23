@@ -1,0 +1,23 @@
+{
+	admin off
+	auto_https off
+}
+
+# HTTP load balancer for the two app instances.
+# Caddy reverse_proxy forwards WebSocket Upgrade/Connection headers natively,
+# so /ws works through the proxy without extra hop-by-hop header config.
+:80 {
+	encode gzip zstd
+
+	reverse_proxy app-1:3001 app-2:3001 {
+		lb_policy round_robin
+		lb_try_duration 3s
+		lb_try_interval 250ms
+		health_uri /api/health
+		health_interval 10s
+		health_timeout 2s
+		header_up X-Real-IP {remote_host}
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+	}
+}
