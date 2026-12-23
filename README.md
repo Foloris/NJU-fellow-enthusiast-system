@@ -48,6 +48,8 @@ npm run dev
 | `SMTP_TLS_MODE` | `tls`（通常465），或 `starttls`（通常587） |
 | `SMTP_USERNAME` / `SMTP_PASSWORD` | 发信账号和客户端专用密码/授权码 |
 | `SMTP_FROM` | 发件邮箱，默认同SMTP_USERNAME |
+| `REDIS_ADDR` / `REDIS_PASSWORD` / `REDIS_DB` | 可选 Redis 地址、密码与 DB（留空则直连 MySQL + 内存限流） |
+| `TRUST_PROXY` | 默认 `false`；仅在 Caddy/Nginx 等可信反代后设为 `true`，决定是否采信 `X-Forwarded-For` / `X-Real-IP` |
 
 命令默认在项目根目录运行。进程环境变量优先于 `.env`。配置文件支持 `KEY=value`、整行注释、单/双引号包围的字面值，不执行变量替换。
 
@@ -89,6 +91,31 @@ npm run smoke
 暂不使用域名时，按 [云服务器IP访问](docs/云服务器IP访问.md) 构建并开放HTTP测试访问。
 
 校园邮箱允许后缀、南大邮箱SMTP开通及配置步骤见 [校园邮箱与SMTP配置](docs/校园邮箱与SMTP配置.md)。验证码60秒有效，注册成功后单次消耗，邮箱不能重复绑定。
+
+## 高并发扩展与压测结果
+
+双实例水平扩展拓扑定义见 [deploy/compose.scale.yaml](deploy/compose.scale.yaml)：
+
+```mermaid
+flowchart LR
+  C["Client (HTTP / WS)"] --> LB["Caddy LB (:8080)"]
+  LB --> A1["Go app-1 (:3001)"]
+  LB --> A2["Go app-2 (:3002)"]
+  A1 --> R["Redis 7 (Cache / RateLimit / PubSub)"]
+  A2 --> R
+  A1 --> M["MySQL 8.0 (Composite Indexes)"]
+  A2 --> M
+```
+
+基于 **200 用户 / 10,000 搭子帖 / 30,000 申请 / 20,000 收藏 / 100,000 私信** 实测（50 并发，错误率 0.00%，完整数据与复现命令见 [docs/压测报告.md](docs/压测报告.md)）：
+
+| 场景 | 基线（无索引/无 Redis） | 仅复合索引 | 索引 + Redis | 提升幅度 |
+| --- | --- | --- | --- | --- |
+| `GET /api/mates?campus=仙林` | 103.0 QPS / P99 1007.56ms | 242.5 QPS / P99 423.08ms | **4,052.5 QPS / P99 22.13ms** | **39.3× QPS** |
+| `GET /api/mates?campus=仙林&eventRange=week` | 143.2 QPS / P99 703.20ms | 686.2 QPS / P99 150.43ms | **5,676.4 QPS / P99 14.75ms** | **39.6× QPS** |
+| `GET /api/auth/me` | 4,834.0 QPS / P99 29.71ms | 5,100.7 QPS / P99 28.17ms | **11,467.2 QPS / P99 9.12ms** | **2.37× QPS** |
+| 双实例 WebSocket 跨节点 Pub/Sub | — | — | **40/40 (100%)**, P95 **0.53ms** | 跨节点实时互通 |
+| 单实例 500 并发 WebSocket | — | — | **500/500**, 内存 **+9.81 MB** | ~20.1 KB/连接 |
 
 ## 分层结构
 
