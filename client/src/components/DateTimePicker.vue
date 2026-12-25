@@ -111,10 +111,17 @@ const calendarDays = computed(() => {
   return cells;
 });
 
+function getHeaderBottom() {
+  const header = document.querySelector(".site-header");
+  if (!header) return 76;
+  return Math.max(0, header.getBoundingClientRect().bottom);
+}
+
 function positionPopover() {
   const el = triggerRef.value;
   if (!el) return;
   const rect = el.getBoundingClientRect();
+  const headerBottom = getHeaderBottom();
   const popWidth = props.mode === "datetime" ? 396 : 284;
   const popHeight = props.mode === "datetime" ? 344 : 332;
   const vw = window.innerWidth;
@@ -122,10 +129,13 @@ function positionPopover() {
   let left = rect.left;
   if (left + popWidth > vw - 12) left = Math.max(12, vw - popWidth - 12);
   let top = rect.bottom + 8;
-  if (top + popHeight > vh - 12 && rect.top - popHeight - 8 > 12) {
+  const minTop = headerBottom + 8;
+  if (top + popHeight > vh - 12 && rect.top - popHeight - 8 >= minTop) {
     top = rect.top - popHeight - 8;
   } else if (top + popHeight > vh - 12) {
-    top = Math.max(12, vh - popHeight - 12);
+    top = Math.max(minTop, vh - popHeight - 12);
+  } else if (top < minTop) {
+    top = minTop;
   }
   popStyle.value = {
     top: `${Math.round(top)}px`,
@@ -251,8 +261,25 @@ function onDocKeyDown(e: KeyboardEvent) {
   }
 }
 
-function onWindowReflow() {
-  if (open.value) positionPopover();
+function onWindowReflow(event?: Event) {
+  if (!open.value) return;
+  if (
+    event?.type === "scroll" &&
+    event.target instanceof Node &&
+    popoverRef.value?.contains(event.target)
+  ) {
+    return;
+  }
+  const el = triggerRef.value;
+  if (el) {
+    const rect = el.getBoundingClientRect();
+    const headerBottom = getHeaderBottom();
+    if (rect.bottom <= headerBottom || rect.top >= window.innerHeight) {
+      open.value = false;
+      return;
+    }
+  }
+  positionPopover();
 }
 
 watch(open, (isOpen) => {
@@ -514,7 +541,7 @@ onBeforeUnmount(() => {
 
 .dtp-popover {
   position: fixed;
-  z-index: 1500;
+  z-index: 45;
   background: #ffffff;
   border: 1px solid #e6dce8;
   border-radius: 14px;
