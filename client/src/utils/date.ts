@@ -1,10 +1,56 @@
 import type { MatePost } from "@/types";
 
+function parseDate(value: string) {
+  return new Date(value.includes("T") ? value : `${value.replace(" ", "T")}Z`);
+}
+
+function isSameDay(a: Date, b: Date) {
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  );
+}
+
+export function formatDateOnly(value: string) {
+  return parseDate(value).toLocaleDateString("zh-CN", {
+    month: "numeric",
+    day: "numeric",
+  });
+}
+
+export function formatTimeOnly(value: string) {
+  return parseDate(value).toLocaleTimeString("zh-CN", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 export function formatMateTime({ isLongTerm, eventStartAt, eventEndAt }: MatePost) {
-  const start = eventStartAt && formatDateTime(eventStartAt);
-  const end = eventEndAt && formatDateTime(eventEndAt);
-  const range = start && end ? `${start} — ${end}` : start || (end && `截至 ${end}`);
-  return [isLongTerm && "长期", range].filter(Boolean).join(" · ") || "时间待定";
+  if (isLongTerm) {
+    const start = eventStartAt ? formatDateOnly(eventStartAt) : "";
+    const end = eventEndAt ? formatDateOnly(eventEndAt) : "";
+    if (start && end) {
+      const same = isSameDay(parseDate(eventStartAt!), parseDate(eventEndAt!));
+      return same ? `长期 · ${start}` : `长期 · ${start} — ${end}`;
+    }
+    if (start) return `长期 · ${start} 起`;
+    if (end) return `长期 · 截至 ${end}`;
+    return "长期";
+  }
+
+  if (eventStartAt && eventEndAt) {
+    const sDate = parseDate(eventStartAt);
+    const eDate = parseDate(eventEndAt);
+    const start = formatDateTime(eventStartAt);
+    if (isSameDay(sDate, eDate)) {
+      return `${start} — ${formatTimeOnly(eventEndAt)}`;
+    }
+    return `${start} — ${formatDateTime(eventEndAt)}`;
+  }
+  if (eventStartAt) return formatDateTime(eventStartAt);
+  if (eventEndAt) return `截至 ${formatDateTime(eventEndAt)}`;
+  return "时间待定";
 }
 
 export function relativeTime(value: string) {

@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { CalendarDays, Plus, X } from "lucide-vue-next";
+import { Plus, X } from "lucide-vue-next";
 import { api } from "@/api";
 import { auth } from "@/stores/auth";
 import { notify } from "@/stores/toast";
+import DateTimePicker from "@/components/DateTimePicker.vue";
 import ListingFilters from "@/components/ListingFilters.vue";
 import type { MatePost, Paginated } from "@/types";
 import MateCard from "@/components/MateCard.vue";
@@ -41,7 +42,6 @@ const eventTimeOptions = [
   { value: "weekend", label: "本周末" },
   { value: "long_term", label: "长期" },
 ];
-const dateInputRef = ref<HTMLInputElement | null>(null);
 let request = 0;
 
 watch(
@@ -113,21 +113,6 @@ function selectEventDate(value: string) {
   eventDate.value = value;
   if (value) eventRange.value = "";
   applySearch();
-}
-
-function openDatePicker() {
-  const el = dateInputRef.value as (HTMLInputElement & { showPicker?: () => void }) | null;
-  if (!el) return;
-  if (typeof el.showPicker === "function") {
-    try {
-      el.showPicker();
-      return;
-    } catch {
-      // Fallback for browsers where showPicker requires direct activation
-    }
-  }
-  el.focus();
-  el.click();
 }
 
 function formatShortDate(raw: string) {
@@ -219,36 +204,14 @@ function changePage(value: number) {
               >
                 {{ item.label }}
               </button>
-              <div class="event-date-wrap" :class="{ active: Boolean(eventDate) }">
-                <button
-                  type="button"
-                  class="filter-pill event-date-btn"
-                  :aria-pressed="Boolean(eventDate)"
-                  tabindex="-1"
-                  @click="openDatePicker"
-                >
-                  <CalendarDays :size="14" />
-                  <span>{{ eventDate ? formatShortDate(eventDate) : "自选日期" }}</span>
-                </button>
-                <input
-                  ref="dateInputRef"
-                  type="date"
-                  class="event-date-native"
-                  :value="eventDate"
-                  aria-label="自选活动日期"
-                  @click="openDatePicker"
-                  @change="selectEventDate(($event.target as HTMLInputElement).value)"
-                />
-                <button
-                  v-if="eventDate"
-                  type="button"
-                  class="event-date-clear"
-                  aria-label="清除自选日期"
-                  @click.stop="selectEventDate('')"
-                >
-                  <X :size="12" />
-                </button>
-              </div>
+              <DateTimePicker
+                :model-value="eventDate"
+                mode="date"
+                variant="pill"
+                placeholder="自选日期"
+                aria-label="自选活动日期"
+                @update:model-value="selectEventDate"
+              />
             </div>
           </div>
 

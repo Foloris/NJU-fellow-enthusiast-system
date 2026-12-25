@@ -67,12 +67,18 @@ onMounted(loadHome);
   <div class="home-page">
     <header class="atlas-cover">
       <div class="atlas-cover-copy">
-        <h1>欢迎来到搭子<br /><em>交流地，一起来玩吧</em></h1>
+        <h1>欢迎来到<br /><em>搭子交流地，一起来玩吧</em></h1>
         <form class="atlas-hero-search" role="search" aria-label="搜索校园搭子" @submit.prevent="searchMates">
           <Search :size="18" aria-hidden="true" />
           <input v-model="search" type="search" aria-label="兴趣或地点" placeholder="搜兴趣、运动、自习或地点" />
           <button type="submit" class="button button-small">找搭子</button>
         </form>
+        <div class="atlas-hero-actions ui-wrap">
+          <RouterLink class="hero-link" :to="auth.state.user ? '/mates/new' : '/login?redirect=/mates/new'">
+            <PenLine :size="15" /> 发布搭子邀请
+          </RouterLink>
+          <RouterLink class="hero-link" to="/exchange">逛逛同好交流 <ArrowRight :size="15" /></RouterLink>
+        </div>
       </div>
       <div class="atlas-cover-art" aria-hidden="true"><img :src="homeMascot" alt="" /></div>
     </header>
@@ -120,7 +126,19 @@ onMounted(loadHome);
 
 <style scoped>
 .feed-sort { align-items: center; gap: 14px; margin: 0 0 18px; color: var(--muted); font-size: 14px; }
-.feed-sort button { color: inherit; background: none; border: 0; cursor: pointer; padding: 6px 0; }
-.feed-sort button[aria-pressed=true] { color: var(--primary); font-weight: 700; }
+.feed-sort button {
+  color: inherit;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  padding: 6px 0 4px;
+  font-weight: 600;
+  transition: color 0.16s ease, border-color 0.16s ease;
+}
+.feed-sort button[aria-pressed=true] {
+  color: var(--primary);
+  border-bottom-color: var(--primary);
+}
 .feed-sort a { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
 </style>

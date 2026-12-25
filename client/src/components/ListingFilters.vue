@@ -38,19 +38,22 @@ function reset() {
       <TagInput ref="picker" :model-value="tags" filter @update:model-value="updateTags" />
     </div>
     <slot />
-    <div v-if="route.query.q || tags.length || extraActive" class="active-filter-bar ui-wrap" role="group" aria-label="已选条件">
+    <div class="active-filter-bar ui-wrap" role="group" aria-label="已选条件">
       <span class="filter-axis-label">已选条件</span>
-      <button v-if="route.query.q" type="button" class="active-filter-chip" @click="keyword = ''; emit('search')">
-        关键词：{{ route.query.q }} <X :size="14" />
-      </button>
-      <slot name="conditions" />
-      <button v-for="tag in tags" :key="tag" type="button" class="active-filter-chip"
-        :aria-label="'移除标签 ' + tag" @click="updateTags(tags.filter(item => item !== tag))">
-        #{{ tag }} <X :size="14" />
-      </button>
-      <button type="button" class="filter-reset-btn" @click="reset">
-        <RotateCcw :size="14" /> 重置筛选
-      </button>
+      <template v-if="route.query.q || tags.length || extraActive">
+        <button v-if="route.query.q" type="button" class="active-filter-chip" @click="keyword = ''; emit('search')">
+          关键词：{{ route.query.q }} <X :size="14" />
+        </button>
+        <slot name="conditions" />
+        <button v-for="tag in tags" :key="tag" type="button" class="active-filter-chip"
+          :aria-label="'移除标签 ' + tag" @click="updateTags(tags.filter(item => item !== tag))">
+          #{{ tag }} <X :size="14" />
+        </button>
+        <button type="button" class="filter-reset-btn" @click="reset">
+          <RotateCcw :size="14" /> 重置筛选
+        </button>
+      </template>
+      <span v-else class="filter-empty-hint">未设置筛选条件</span>
     </div>
   </form>
 </template>

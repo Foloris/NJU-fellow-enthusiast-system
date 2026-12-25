@@ -100,8 +100,12 @@ func validateMate(in *model.MateInput) error {
 	if startT != nil && endT != nil && !endT.After(*startT) {
 		return fail(400, "活动结束时间必须晚于开始时间")
 	}
-	if _, err := parseTime(in.Deadline, "截止时间格式不正确"); err != nil {
+	deadlineT, err := parseTime(in.Deadline, "截止时间格式不正确")
+	if err != nil {
 		return err
+	}
+	if deadlineT != nil && endT != nil && deadlineT.After(*endT) {
+		return fail(400, "招募截止时间不能晚于活动结束时间")
 	}
 	if !length(in.Title, 4, 100) || !length(in.Details, 10, 10000) {
 		return fail(400, "标题应为4—100个字符，详细说明应为10—10000个字符")

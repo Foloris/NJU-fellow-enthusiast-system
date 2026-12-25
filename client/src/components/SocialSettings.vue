@@ -102,7 +102,7 @@ async function save(item?: Restriction) {
           :disabled="!tags.includes(tag) && tags.length >= 6"
           @click="togglePresetInterest(tag)"
         >
-          {{ tags.includes(tag) ? "✓ " : "＋ " }}{{ tag }}
+          {{ "" }}<span class="preset-mark" aria-hidden="true">{{ tags.includes(tag) ? "✓" : "+" }}</span>{{ tag }}
         </button>
       </div>
       <details>
@@ -127,14 +127,24 @@ async function save(item?: Restriction) {
 .suggestions button, summary { cursor: pointer; }
 .suggestions button:hover:not(:disabled) { color: var(--primary); }
 .preset-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   border: 1px solid transparent;
+  font-weight: 500;
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.preset-mark {
+  display: inline-block;
+  width: 12px;
+  text-align: center;
+  flex: none;
 }
 .preset-tag.selected {
   background: var(--primary-soft);
   border-color: rgba(107, 50, 119, 0.34);
   color: var(--primary-dark);
-  font-weight: 600;
+  font-weight: 500;
 }
 .preset-tag:disabled {
   opacity: 0.45;

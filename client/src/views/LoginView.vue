@@ -205,7 +205,7 @@ async function submit() {
       </div>
     </section>
 
-    <section class="auth-form-wrap ui-center">
+    <section class="auth-form-wrap">
       <div class="auth-card">
         <div class="auth-tabs" role="tablist" aria-label="登录或注册">
           <button
@@ -227,8 +227,10 @@ async function submit() {
             注册
           </button>
         </div>
-        <h2>{{ title }}</h2>
-        <p class="muted">
+        <Transition name="auth-panel-fade" mode="out-in">
+          <div :key="tab" class="auth-panel-body">
+            <h2>{{ title }}</h2>
+            <p class="muted">
           {{
             tab === "login"
               ? "输入账号密码，继续上次的对话。"
@@ -334,9 +336,11 @@ async function submit() {
               :aria-invalid="passwordMismatch ? 'true' : undefined"
               :aria-describedby="passwordMismatch ? 'confirm-password-error' : undefined"
             />
-            <small v-if="passwordMismatch" id="confirm-password-error" class="password-error" role="alert">
-              两次输入的密码不一致
-            </small>
+            <div class="password-error-slot">
+              <small v-if="passwordMismatch" id="confirm-password-error" class="password-error" role="alert">
+                两次输入的密码不一致
+              </small>
+            </div>
           </label>
           <button class="button auth-submit ui-inline" :disabled="submitting || emailSending">
             {{ submitting ? "请稍候…" : tab === "login" ? "登录" : tab === "reset" ? "重置密码" : "创建账号" }}
@@ -347,9 +351,11 @@ async function submit() {
           想起密码了？
           <button type="button" class="forgot-password-link" @click="switchTab('login')">返回登录</button>
         </p>
-        <p v-else-if="tab === 'login'" class="demo-hint">
-          本地演示账号：<code>linzhi / Demo123!</code>
-        </p>
+            <p v-else-if="tab === 'login'" class="demo-hint">
+              本地演示账号：<code>linzhi / Demo123!</code>
+            </p>
+          </div>
+        </Transition>
       </div>
     </section>
   </div>
@@ -358,6 +364,11 @@ async function submit() {
 <style scoped>
 .password-error {
   color: #b42318;
+}
+.password-error-slot {
+  min-height: 18px;
+  display: flex;
+  align-items: center;
 }
 .registration-email { display: flex; flex-direction: column; gap: 7px; }
 .email-code-row { display: flex; align-items: stretch; gap: 8px; }

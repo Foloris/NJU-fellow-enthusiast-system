@@ -26,12 +26,12 @@
   font-weight: 400;
 }
 
-input,
+input:where(:not([type="checkbox"]):not([type="radio"])),
 textarea,
 select {
   width: 100%;
   border: 1px solid var(--line);
-  border-radius: 0;
+  border-radius: var(--radius-small);
   outline: none;
   background: var(--surface);
   color: var(--ink);
@@ -40,7 +40,7 @@ select {
     box-shadow 0.2s ease;
 }
 
-input,
+input:where(:not([type="checkbox"]):not([type="radio"])),
 select {
   min-height: 44px;
   padding: 9px 12px;
@@ -52,25 +52,133 @@ textarea {
   resize: vertical;
 }
 
-input:focus,
+input:where(:not([type="checkbox"]):not([type="radio"])):focus,
 textarea:focus,
 select:focus {
   border-color: var(--primary);
   box-shadow: 0 0 0 3px rgba(49, 95, 75, 0.09);
 }
 
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.form-field > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.form-field small {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 400;
+}
+
+.input-invalid,
+.app-main .input-invalid {
+  border-color: #d92d20 !important;
+  box-shadow: 0 0 0 3px rgba(217, 45, 32, 0.1) !important;
+}
+
+.input-invalid:focus,
+.app-main .input-invalid:focus {
+  border-color: #b42318 !important;
+  box-shadow: 0 0 0 3px rgba(217, 45, 32, 0.16) !important;
+}
+
+.field-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 18px;
+}
+
+.field-error {
+  color: #d92d20;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.long-term-toggle {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: flex-start !important;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small);
+  background: #fcfafd;
+  cursor: pointer;
+  transition: border-color 0.18s ease, background-color 0.18s ease;
+}
+
+.long-term-toggle.active {
+  border-color: rgba(107, 50, 119, 0.35);
+  background: var(--primary-pale);
+}
+
+.long-term-toggle input[type="checkbox"] {
+  flex: 0 0 18px;
+  width: 18px !important;
+  height: 18px !important;
+  min-height: 18px !important;
+  padding: 0 !important;
+  margin: 2px 0 0 !important;
+  border: 1px solid var(--line-dark);
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+.long-term-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start !important;
+  text-align: left;
+  gap: 3px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.5;
+}
+
+.long-term-sub {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+  transition: color 0.18s ease;
+}
+
+.long-term-toggle.active .long-term-sub {
+  color: var(--primary-dark);
+}
+
 input::placeholder,
 textarea::placeholder,
-.time-field > span {
+.time-placeholder {
   color: #a2aaa4;
 }
 
 .time-field {
-  position: relative;
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
 }
 
-/* 提示由字段值控制，聚焦时也覆盖原生日期格式。 */
-.time-field > span {
+.time-input-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+/* 提示仅在未聚焦且无值时显示，避免键盘输入分段时遮挡正在敲击的数字。 */
+.time-placeholder {
   position: absolute;
   inset: 3px 36px 3px 3px;
   display: flex;
@@ -78,6 +186,39 @@ textarea::placeholder,
   padding-left: 10px;
   background: var(--surface);
   pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+
+.time-input-wrap:focus-within .time-placeholder {
+  opacity: 0;
+}
+
+.time-clear {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    border-color 0.18s ease,
+    color 0.18s ease,
+    background-color 0.18s ease;
+}
+
+.time-clear:hover {
+  border-color: var(--primary);
+  background: var(--primary-pale);
+  color: var(--primary);
+}
+
+.field-hint {
+  margin: -10px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .field-help {
@@ -132,7 +273,7 @@ textarea::placeholder,
   width: 100%;
   min-height: 150px;
   border: 1px dashed var(--line-dark);
-  border-radius: 0;
+  border-radius: var(--radius-small);
   background: #fff;
   color: var(--ink-soft);
   cursor: pointer;
@@ -158,7 +299,7 @@ textarea::placeholder,
   position: relative;
   width: min(100%, 460px);
   overflow: hidden;
-  border-radius: 0;
+  border-radius: var(--radius-small);
   background: #fff;
 }
 
@@ -174,11 +315,21 @@ textarea::placeholder,
   right: 10px;
   width: 32px;
   height: 32px;
-  border: 0;
-  border-radius: var(--radius-round);
-  background: #fff;
-  color: white;
+  min-height: 32px;
+  padding: 0;
+  border: 1px solid rgba(217, 45, 32, 0.32);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.94);
+  color: #d92d20;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
   cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.remove-image:hover {
+  border-color: rgba(217, 45, 32, 0.55);
+  background: #fef3f2;
+  color: #b42318;
 }
 
 .tag-picker {
@@ -196,19 +347,38 @@ textarea::placeholder,
 }
 
 .tag-options button {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   padding: 6px 13px;
   border: 1px solid var(--line);
-  border-radius: 0;
+  border-radius: var(--radius-pill);
   background: var(--surface);
+  color: var(--ink-soft);
   font-size: 12px;
+  font-weight: 500;
   cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease;
+}
+
+.tag-suggestion-mark {
+  display: inline-block;
+  width: 12px;
+  text-align: center;
+  flex: none;
+}
+
+.tag-options button:hover {
+  border-color: rgba(107, 50, 119, 0.35);
+  background: var(--primary-pale);
+  color: var(--primary-dark);
 }
 
 .tag-options button.selected {
   border-color: var(--primary);
   background: var(--primary-soft);
-  color: var(--primary);
-  font-weight: 600;
+  color: var(--primary-dark);
+  font-weight: 500;
 }
 
 .custom-tag {
@@ -221,10 +391,30 @@ textarea::placeholder,
   max-width: 210px;
 }
 
+.field-error-slot {
+  min-height: 20px;
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+}
+
+.field-error-slot .field-error {
+  margin: 0;
+  line-height: 1.4;
+}
+
 .selected-tags {
+  align-items: center;
   gap: 7px;
-  min-height: 22px;
-  margin-top: 10px;
+  min-height: 36px;
+  margin-top: 4px;
+}
+
+.selected-tags-empty {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
 }
 
 .selected-tags .tag button {

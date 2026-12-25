@@ -58,12 +58,35 @@ function toggleSelection(id: number) {
 async function copyLink() {
   const fullUrl = `${window.location.origin}${props.targetPath}`;
   const text = props.shareText ? `${props.shareText}\n${fullUrl}` : `${props.title}\n${fullUrl}`;
-  try {
-    await navigator.clipboard.writeText(text);
-    notify("邀请文案和链接已复制");
-  } catch {
-    notify("浏览器未允许复制链接，请手动复制地址栏链接", "error");
+  if (navigator.clipboard && window.isSecureContext) {
+    try {
+      await navigator.clipboard.writeText(text);
+      notify("邀请文案和链接已复制");
+      return;
+    } catch {
+      // Fallback below for restricted clipboard permissions
+    }
   }
+  const textarea = document.createElement("textarea");
+  textarea.value = text;
+  textarea.setAttribute("readonly", "");
+  textarea.style.position = "fixed";
+  textarea.style.opacity = "0";
+  textarea.style.left = "-9999px";
+  document.body.appendChild(textarea);
+  textarea.select();
+  try {
+    const ok = document.execCommand("copy");
+    if (ok) {
+      notify("邀请文案和链接已复制");
+      return;
+    }
+  } catch {
+    // Report error below
+  } finally {
+    document.body.removeChild(textarea);
+  }
+  notify("浏览器未允许复制链接，请手动复制地址栏链接", "error");
 }
 
 async function sendShare() {

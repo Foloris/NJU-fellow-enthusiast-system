@@ -17,11 +17,27 @@ const editId = computed(() =>
 );
 const loading = ref(Boolean(editId.value));
 const submitting = ref(false);
+const touched = reactive({ title: false, content: false });
 const form = reactive({
   tags: [] as string[],
   title: "",
   content: "",
   imageUrl: null as string | null,
+});
+
+const exchangeTagSuggestions = ["日常", "摄影", "自习", "攻略", "探店", "运动", "音乐", "社团"];
+
+const titleLen = computed(() => form.title.trim().length);
+const contentLen = computed(() => form.content.trim().length);
+const titleError = computed(() => {
+  if (!touched.title) return "";
+  if (titleLen.value < 4) return "请至少输入四个字";
+  return "";
+});
+const contentError = computed(() => {
+  if (!touched.content) return "";
+  if (contentLen.value < 10) return "请至少输入十个字";
+  return "";
 });
 
 async function load() {
@@ -51,6 +67,12 @@ async function load() {
 }
 
 async function submit() {
+  touched.title = true;
+  touched.content = true;
+  if (titleError.value || contentError.value) {
+    notify(titleError.value || contentError.value, "error");
+    return;
+  }
   submitting.value = true;
   try {
     const result = await api<{ id?: number }>(
@@ -81,29 +103,46 @@ onMounted(load);
     <template v-else>
       <header class="page-heading compact-heading">
         <span class="eyebrow ui-inline">{{ editId ? "编辑内容" : "分享此刻" }}</span>
-        <h1>{{ editId ? "帖子编辑" : "发布分享帖" }}</h1>
+        <h1>{{ editId ? "编辑分享帖" : "发布分享帖" }}</h1>
       </header>
-      <form class="editor-card stack-form ui-panel ui-stack" @submit.prevent="submit">
-        <TagInput v-model="form.tags" />
+      <form class="editor-card stack-form ui-panel ui-stack" novalidate @submit.prevent="submit">
         <label>
           <span>标题</span>
           <input
             v-model="form.title"
+            minlength="4"
             maxlength="100"
             required
+            :class="{ 'input-invalid': Boolean(titleError) }"
+            :aria-invalid="titleError ? 'true' : undefined"
             placeholder="用一句让人想点开的话"
+            @blur="touched.title = true"
           />
+          <div class="field-meta-row">
+            <span v-if="titleError" class="field-error" role="alert">{{ titleError }}</span>
+            <span v-else />
+            <small class="field-help">{{ titleLen }} / 100（至少 4 字）</small>
+          </div>
         </label>
+        <TagInput v-model="form.tags" :suggestions="exchangeTagSuggestions" />
         <label>
           <span>正文</span>
           <textarea
             v-model="form.content"
             class="large-textarea"
+            minlength="10"
             maxlength="10000"
             required
+            :class="{ 'input-invalid': Boolean(contentError) }"
+            :aria-invalid="contentError ? 'true' : undefined"
             placeholder="记录故事、感受，或者给读者的一个小邀请…"
+            @blur="touched.content = true"
           />
-          <small class="field-help">{{ form.content.length }} / 10000</small>
+          <div class="field-meta-row">
+            <span v-if="contentError" class="field-error" role="alert">{{ contentError }}</span>
+            <span v-else />
+            <small class="field-help">{{ contentLen }} / 10000（至少 10 字）</small>
+          </div>
         </label>
         <ImageUpload v-model="form.imageUrl" />
         <div class="form-actions">

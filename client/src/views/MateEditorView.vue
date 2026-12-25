@@ -6,6 +6,7 @@ import { api } from "@/api";
 import { auth } from "@/stores/auth";
 import { notify } from "@/stores/toast";
 import type { MatePost } from "@/types";
+import DateTimePicker from "@/components/DateTimePicker.vue";
 import ImageUpload from "@/components/ImageUpload.vue";
 import TagInput from "@/components/TagInput.vue";
 import LoadingBlock from "@/components/LoadingBlock.vue";
@@ -17,6 +18,12 @@ const editId = computed(() =>
 );
 const loading = ref(Boolean(editId.value));
 const submitting = ref(false);
+const touched = reactive({
+  title: false,
+  tags: false,
+  details: false,
+  contact: false,
+});
 const form = reactive({
   title: "",
   tags: [] as string[],
@@ -34,13 +41,30 @@ const form = reactive({
   teamNotice: "",
 });
 const campusOptions = ["仙林", "鼓楼", "浦口", "苏州", "校外", "线上"];
+const mateTagSuggestions = ["运动", "自习", "羽毛球", "摄影", "散步", "美食", "桌游", "英语", "户外", "音乐"];
 
-function openTimePicker(event: MouseEvent) {
-  const input = event.currentTarget;
-  if (input instanceof HTMLInputElement && !input.value && navigator.userActivation?.isActive) {
-    input.showPicker?.();
-  }
-}
+const titleLen = computed(() => form.title.trim().length);
+const detailsLen = computed(() => form.details.trim().length);
+const contactLen = computed(() => form.contact.trim().length);
+
+const titleError = computed(() => {
+  if (!touched.title) return "";
+  if (titleLen.value < 4) return "请至少输入四个字";
+  return "";
+});
+const tagsError = computed(() =>
+  touched.tags && form.tags.length === 0 ? "请至少添加一个标签" : "",
+);
+const detailsError = computed(() => {
+  if (!touched.details) return "";
+  if (detailsLen.value < 10) return "请至少输入十个字";
+  return "";
+});
+const contactError = computed(() => {
+  if (!touched.contact) return "";
+  if (contactLen.value < 2) return "请至少输入两个字";
+  return "";
+});
 
 function toLocalInput(iso: string | null) {
   if (!iso) return "";
@@ -93,12 +117,28 @@ async function load() {
 }
 
 async function submit() {
+  touched.title = true;
+  touched.tags = true;
+  touched.details = true;
+  touched.contact = true;
+  if (titleError.value || tagsError.value || detailsError.value || contactError.value) {
+    notify(titleError.value || tagsError.value || detailsError.value || contactError.value, "error");
+    return;
+  }
   if (
     form.eventStartAt &&
     form.eventEndAt &&
     new Date(form.eventEndAt).getTime() <= new Date(form.eventStartAt).getTime()
   ) {
     notify("活动结束时间必须晚于开始时间", "error");
+    return;
+  }
+  if (
+    form.deadline &&
+    form.eventEndAt &&
+    new Date(form.deadline).getTime() > new Date(form.eventEndAt).getTime()
+  ) {
+    notify("招募截止时间不能晚于活动结束时间", "error");
     return;
   }
   submitting.value = true;
@@ -135,30 +175,54 @@ onMounted(load);
     <template v-else>
       <header class="page-heading compact-heading">
         <span class="eyebrow ui-inline">{{ editId ? "编辑邀请" : "发起邀请" }}</span>
-        <h1>{{ editId ? "帖子调整" : "搭子寻求贴发布" }}</h1>
+        <h1>{{ editId ? "编辑搭子邀请" : "发布搭子邀请" }}</h1>
       </header>
-      <form class="editor-card stack-form mate-editor ui-panel ui-stack" @submit.prevent="submit">
+      <form class="editor-card stack-form mate-editor ui-panel ui-stack" novalidate @submit.prevent="submit">
         <label>
           <span>标题</span>
           <input
             v-model="form.title"
+            minlength="4"
             maxlength="100"
             required
+            :class="{ 'input-invalid': Boolean(titleError) }"
+            :aria-invalid="titleError ? 'true' : undefined"
             placeholder="例如：周末去紫金山看秋天，想找一位慢慢走路的同伴"
+            @blur="touched.title = true"
           />
+          <div class="field-meta-row">
+            <span v-if="titleError" class="field-error" role="alert">{{ titleError }}</span>
+            <span v-else />
+            <small class="field-help">{{ titleLen }} / 100（至少 4 字）</small>
+          </div>
         </label>
 
-        <TagInput v-model="form.tags" />
+        <TagInput
+          v-model="form.tags"
+          :suggestions="mateTagSuggestions"
+          :invalid="Boolean(tagsError)"
+          :error-text="tagsError"
+          @blur="touched.tags = true"
+        />
 
         <label>
           <span>详细说明</span>
           <textarea
             v-model="form.details"
             class="large-textarea"
+            minlength="10"
             maxlength="10000"
             required
+            :class="{ 'input-invalid': Boolean(detailsError) }"
+            :aria-invalid="detailsError ? 'true' : undefined"
             placeholder="活动安排、期待同伴具备的条件、交流方式…"
+            @blur="touched.details = true"
           />
+          <div class="field-meta-row">
+            <span v-if="detailsError" class="field-error" role="alert">{{ detailsError }}</span>
+            <span v-else />
+            <small class="field-help">{{ detailsLen }} / 10000（至少 10 字）</small>
+          </div>
         </label>
 
         <div class="form-grid">
@@ -179,49 +243,66 @@ onMounted(load);
           <input v-model="form.location" maxlength="100" placeholder="例如：仙林校区图书馆 / 紫金山" />
         </label>
 
-        <label class="long-term-toggle">
+        <label class="long-term-toggle" :class="{ active: form.isLongTerm }">
           <input v-model="form.isLongTerm" type="checkbox" />
-          <span>这是长期 / 周期性搭子（如持续数周、每周固定练习或自习，可在「长期」分类中展示）</span>
+          <span class="long-term-copy">
+            <span>这是长期 / 周期性搭子</span>
+            <span class="long-term-sub">
+              勾选后建议在详细说明中写明固定频率与时段（如每周二、四晚 19:00），方便搭子评估时间。
+            </span>
+          </span>
         </label>
 
         <div class="form-grid">
-          <label>
+          <div class="form-field">
             <span>活动开始时间 <small>选填，支持按今天/近7天/本周末及自选日期筛选</small></span>
-            <span class="time-field">
-              <input v-model="form.eventStartAt" type="datetime-local" @click="openTimePicker" />
-              <span v-if="!form.eventStartAt" aria-hidden="true">选择时间</span>
-            </span>
-          </label>
-          <label>
+            <DateTimePicker
+              v-model="form.eventStartAt"
+              mode="datetime"
+              placeholder="选择开始时间"
+              aria-label="活动开始时间"
+            />
+          </div>
+          <div class="form-field">
             <span>活动结束时间 <small>选填，到期自动标记已结束</small></span>
-            <span class="time-field">
-              <input v-model="form.eventEndAt" type="datetime-local" @click="openTimePicker" />
-              <span v-if="!form.eventEndAt" aria-hidden="true">选择时间</span>
-            </span>
-          </label>
+            <DateTimePicker
+              v-model="form.eventEndAt"
+              mode="datetime"
+              placeholder="选择结束时间"
+              aria-label="活动结束时间"
+            />
+          </div>
         </div>
 
-        <label>
+        <div class="form-field">
           <span>招募截止时间 <small>选填，到期自动停止招募</small></span>
-          <span class="time-field">
-            <input v-model="form.deadline" type="datetime-local" @click="openTimePicker" />
-            <span v-if="!form.deadline" aria-hidden="true">选择时间</span>
-          </span>
-        </label>
+          <DateTimePicker
+            v-model="form.deadline"
+            mode="datetime"
+            placeholder="选择截止时间"
+            aria-label="招募截止时间"
+          />
+        </div>
 
         <label>
           <span>联系方式</span>
           <input
             v-model="form.contact"
+            minlength="2"
             maxlength="100"
             required
+            :class="{ 'input-invalid': Boolean(contactError) }"
+            :aria-invalid="contactError ? 'true' : undefined"
             placeholder="微信号或手机号，仅在申请通过后向申请人展示"
+            @blur="touched.contact = true"
           />
-          <small class="field-help">出于隐私保护，联系方式不会出现在公开列表和详情页。</small>
+          <div class="field-meta-row">
+            <span v-if="contactError" class="field-error" role="alert">{{ contactError }}</span>
+          </div>
         </label>
 
         <label>
-          <span>成团集合公告 <small>选填，仅已通过成员可见</small></span>
+          <span>公告 <small>选填，仅已通过成员可见</small></span>
           <textarea
             v-model="form.teamNotice"
             rows="2"

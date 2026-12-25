@@ -76,6 +76,12 @@
   margin-top: 12px;
 }
 .filter-pill-group, .active-filter-bar { align-items: center; gap: 6px; }
+.active-filter-bar { min-height: 48px; }
+.filter-empty-hint {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 32px;
+}
 .filter-axis-label {
   flex: none;
   min-width: 36px;
@@ -108,7 +114,7 @@
   color: var(--primary-dark);
   background: var(--primary-soft);
   border-color: rgba(107, 50, 119, 0.28);
-  font-weight: 600;
+  font-weight: 500;
 }
 .event-date-wrap {
   position: relative;
@@ -166,20 +172,6 @@
 }
 .event-date-clear:hover {
   background: rgba(107, 50, 119, 0.14);
-}
-.long-term-toggle {
-  display: flex;
-  flex-direction: row !important;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  color: var(--ink-soft);
-  cursor: pointer;
-}
-.long-term-toggle input[type="checkbox"] {
-  width: 16px;
-  height: 16px;
-  accent-color: var(--primary);
 }
 .active-filter-chip { border-radius: var(--radius-pill); color: var(--primary-dark); background: var(--primary-pale); }
 .active-filter-chip svg { flex: none; }
