@@ -297,7 +297,7 @@ async function submit() {
               minlength="6"
               maxlength="6"
               required
-              placeholder="请输入6位邮箱验证码"
+              placeholder="6 位数字"
             />
           </label>
           <label>
@@ -332,7 +332,6 @@ async function submit() {
               maxlength="72"
               required
               autocomplete="new-password"
-              placeholder="请再次输入密码"
               :aria-invalid="passwordMismatch ? 'true' : undefined"
               :aria-describedby="passwordMismatch ? 'confirm-password-error' : undefined"
             />

@@ -403,7 +403,7 @@ onMounted(load);
           </div>
           <label>
             <span>当前密码</span>
-            <input v-model="passwordForm.currentPassword" type="password" required autocomplete="current-password" placeholder="请输入当前登录密码" />
+            <input v-model="passwordForm.currentPassword" type="password" required autocomplete="current-password" />
           </label>
           <label>
             <span>新密码</span>
@@ -411,7 +411,7 @@ onMounted(load);
           </label>
           <label>
             <span>确认新密码</span>
-            <input v-model="passwordForm.confirmPassword" type="password" minlength="8" maxlength="72" required autocomplete="new-password" placeholder="请再次输入新密码" />
+            <input v-model="passwordForm.confirmPassword" type="password" minlength="8" maxlength="72" required autocomplete="new-password" />
           </label>
           <button class="button secondary button-small ui-inline" :disabled="changingPassword">
             <Save :size="15" /> {{ changingPassword ? "更新中…" : "更新密码" }}

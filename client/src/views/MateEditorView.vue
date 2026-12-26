@@ -187,7 +187,7 @@ onMounted(load);
             required
             :class="{ 'input-invalid': Boolean(titleError) }"
             :aria-invalid="titleError ? 'true' : undefined"
-            placeholder="例如：周末去紫金山看秋天，想找一位慢慢走路的同伴"
+            placeholder="想和搭子一起做什么？"
             @blur="touched.title = true"
           />
           <div class="field-meta-row">
@@ -215,7 +215,7 @@ onMounted(load);
             required
             :class="{ 'input-invalid': Boolean(detailsError) }"
             :aria-invalid="detailsError ? 'true' : undefined"
-            placeholder="活动安排、期待同伴具备的条件、交流方式…"
+            placeholder="聊聊你的计划和对搭子的期待吧"
             @blur="touched.details = true"
           />
           <div class="field-meta-row">
@@ -240,7 +240,7 @@ onMounted(load);
 
         <label>
           <span>具体地点 <small>选填</small></span>
-          <input v-model="form.location" maxlength="100" placeholder="例如：仙林校区图书馆 / 紫金山" />
+          <input v-model="form.location" maxlength="100" placeholder="打算在哪里碰面？" />
         </label>
 
         <label class="long-term-toggle" :class="{ active: form.isLongTerm }">
@@ -259,7 +259,7 @@ onMounted(load);
             <DateTimePicker
               v-model="form.eventStartAt"
               mode="datetime"
-              placeholder="选择开始时间"
+              placeholder="选择时间"
               aria-label="活动开始时间"
             />
           </div>
@@ -268,7 +268,7 @@ onMounted(load);
             <DateTimePicker
               v-model="form.eventEndAt"
               mode="datetime"
-              placeholder="选择结束时间"
+              placeholder="选择时间"
               aria-label="活动结束时间"
             />
           </div>
@@ -279,13 +279,13 @@ onMounted(load);
           <DateTimePicker
             v-model="form.deadline"
             mode="datetime"
-            placeholder="选择截止时间"
+            placeholder="选择时间"
             aria-label="招募截止时间"
           />
         </div>
 
         <label>
-          <span>联系方式</span>
+          <span>联系方式 <small>仅通过后可见</small></span>
           <input
             v-model="form.contact"
             minlength="2"
@@ -293,7 +293,7 @@ onMounted(load);
             required
             :class="{ 'input-invalid': Boolean(contactError) }"
             :aria-invalid="contactError ? 'true' : undefined"
-            placeholder="微信号或手机号，仅在申请通过后向申请人展示"
+            placeholder="微信号或手机号"
             @blur="touched.contact = true"
           />
           <div class="field-meta-row">
@@ -307,7 +307,7 @@ onMounted(load);
             v-model="form.teamNotice"
             rows="2"
             maxlength="500"
-            placeholder="例如：周六早 8:20 在方肇周体育馆东门集合，穿浅色衣服"
+            placeholder="成团后同步集合时间或碰头点"
           />
         </label>
 
@@ -317,7 +317,7 @@ onMounted(load);
             v-model="form.notes"
             rows="3"
             maxlength="1000"
-            placeholder="例如：雨天顺延、自带球拍、费用 AA"
+            placeholder="雨天安排、费用分摊等小提醒"
           />
         </label>
 
